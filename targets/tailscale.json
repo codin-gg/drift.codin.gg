@@ -27,20 +27,25 @@
       "minExpectedChars": 2500,
       "ignorePatterns": [
         "Toggle Tailscale",
-        "On this page"
+        "On this page",
+        "Last validated:\\s+[^\\n]+",
+        "\\[View as Markdown\\]\\([^)]+\\)"
       ]
     },
     {
       "id": "tailscale-aperture-terms",
       "vendor": "Tailscale",
       "group": "saas",
-      "title": "Tailscale Aperture Terms and Usage-Based Fee Provisions",
+      "title": "Tailscale Aperture AI Gateway Terms and Usage Provisions",
       "category": "tos",
-      "url": "https://aperture.tailscale.com/terms",
+      "url": "https://tailscale.com/docs/features/aperture",
+      "fallbackUrl": "https://tailscale.com/terms",
       "extractRootTag": "main",
       "minExpectedChars": 1500,
       "ignorePatterns": [
-        "Sign in"
+        "Sign in",
+        "Last validated:\\s+[^\\n]+",
+        "\\[View as Markdown\\]\\([^)]+\\)"
       ]
     }
   ]

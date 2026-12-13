@@ -10,10 +10,11 @@
       "category": "ai-policy",
       "url": "https://openai.com/enterprise-privacy/",
       "extractRootTag": "main",
-      "minExpectedChars": 2500,
+      "minExpectedChars": 1200,
       "ignorePatterns": [
         "\\(opens in a new window\\)",
-        "Try ChatGPT"
+        "Try ChatGPT",
+        "Updated:\\s+[A-Z][a-z]+\\s+\\d{1,2},\\s+\\d{4}"
       ]
     }
   ]

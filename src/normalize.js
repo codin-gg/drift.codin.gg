@@ -134,6 +134,11 @@ export function cleanLinkUrl (href, baseUrl = 'https://drift.codin.gg') {
     return null
   }
 
+  // Strip Cloudflare Email Address Obfuscation links whose #hex XOR key mutates on every HTTP response.
+  if (parsed.pathname.includes('/cdn-cgi/l/email-protection')) {
+    return null
+  }
+
   const keysToDelete = []
   for (const key of parsed.searchParams.keys()) {
     const lower = key.toLowerCase()
@@ -205,7 +210,8 @@ function stripRawBlocks (html) {
 }
 
 /**
- * Case-insensitively extracts the inner HTML of the first matching balanced root tag.
+ * Case-insensitively extracts the inner HTML of the largest matching balanced top-level root tag.
+ * Picking the longest top-level match avoids tiny sidebar/product-card <article> elements preceding the main body.
  * @param {string} html
  * @param {string} preferredTag
  * @returns {string}
@@ -219,28 +225,43 @@ function extractRootHtml (html, preferredTag) {
   }
 
   for (const targetTag of candidates) {
-    const openRe = new RegExp(`<${targetTag}${QUOTED_ATTRS_SRC}?>`, 'i')
-    const openMatch = openRe.exec(html)
-    if (!openMatch) continue
-
-    const startInner = openMatch.index + openMatch[0].length
     const tagScanRe = new RegExp(`<(/?)${targetTag}${QUOTED_ATTRS_SRC}?>`, 'gi')
-    tagScanRe.lastIndex = startInner
-    let depth = 1
+    let bestInner = null
+    let openStart = -1
+    let depth = 0
     let scanMatch
 
     while ((scanMatch = tagScanRe.exec(html)) !== null) {
-      if (scanMatch[1] === '/') {
-        depth -= 1
+      const isClosing = scanMatch[1] === '/'
+      const isSelfClosing = scanMatch[0].endsWith('/>')
+
+      if (!isClosing && !isSelfClosing) {
         if (depth === 0) {
-          return html.slice(startInner, scanMatch.index)
+          openStart = scanMatch.index + scanMatch[0].length
         }
-      } else if (!scanMatch[0].endsWith('/>')) {
         depth += 1
+      } else if (isClosing && depth > 0) {
+        depth -= 1
+        if (depth === 0 && openStart !== -1) {
+          const inner = html.slice(openStart, scanMatch.index)
+          if (bestInner === null || inner.length > bestInner.length) {
+            bestInner = inner
+          }
+          openStart = -1
+        }
       }
     }
 
-    return html.slice(startInner)
+    if (depth > 0 && openStart !== -1) {
+      const unclosedInner = html.slice(openStart)
+      if (bestInner === null || unclosedInner.length > bestInner.length) {
+        bestInner = unclosedInner
+      }
+    }
+
+    if (bestInner !== null) {
+      return bestInner
+    }
   }
 
   return html

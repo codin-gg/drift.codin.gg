@@ -8,9 +8,11 @@
       "group": "ai",
       "title": "Going Live: Trial vs. Production Key Rate Limits and Safety Throttling",
       "category": "pricing",
-      "url": "https://docs.cohere.com/docs/going-live",
+      "url": "https://docs.cohere.com/docs/going-live.md",
+      "format": "markdown",
+      "fallbackUrl": "https://docs.cohere.com/docs/going-live",
       "extractRootTag": "main",
-      "minExpectedChars": 1500,
+      "minExpectedChars": 1200,
       "ignorePatterns": [
         "Suggest Edits",
         "Did this page help you\\?"

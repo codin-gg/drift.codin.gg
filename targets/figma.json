@@ -9,6 +9,7 @@
       "title": "How Figma AI Seat Credits and Agentic Credit Consumption Work",
       "category": "pricing",
       "url": "https://help.figma.com/hc/en-us/articles/33459875669015-How-Figma-AI-credits-work",
+      "fallbackUrl": "https://help.figma.com/api/v2/help_center/en-us/articles/33459875669015.json",
       "extractRootTag": "article",
       "minExpectedChars": 2500,
       "ignorePatterns": [
@@ -23,6 +24,7 @@
       "title": "Manage AI Feature Access, Governance+, and Content Training Opt-Out",
       "category": "ai-policy",
       "url": "https://help.figma.com/hc/en-us/articles/17725942479127-Manage-AI-settings-and-content-training-for-your-team-or-organization",
+      "fallbackUrl": "https://help.figma.com/api/v2/help_center/en-us/articles/17725942479127.json",
       "extractRootTag": "article",
       "minExpectedChars": 2500,
       "ignorePatterns": [
