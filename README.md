@@ -122,3 +122,10 @@ npm test         # Run unit & integration suite (>= 95% line & function coverage
 npm run verify   # Audit all 50 live targets for HTTP 200 & SHA-256 stability
 npm run build    # Hydrate against live drift.codin.gg and compile dist/
 ```
+
+---
+
+## License
+
+Released under the [BSD Zero Clause License (`0BSD`)](./LICENSE).
+
