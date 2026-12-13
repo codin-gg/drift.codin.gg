@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>drift.codin.gg — Silent Policy &amp; Quota Diff Engine</title>
+    <meta name="description" content="Zero-database surveillance of vendor Terms of Service, AI training clauses, pricing quotas, and rate limits.">
+    <link rel="alternate" type="application/atom+xml" title="drift.codin.gg — Silent Policy & Quota Changes" href="https://drift.codin.gg/feed.xml">
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-grid">
+        <div class="brand-block">
+          <div class="eyebrow">
+            <a class="brand-mark" href="https://codin.gg">codin.gg</a>
+            <span class="sep">/</span>
+            <span class="mono">SILENT POLICY &amp; QUOTA CANARY</span>
+          </div>
+          <h1>drift.codin.gg</h1>
+          <p class="subtitle">Stateless sentence-per-line surveillance across 50 vendor Terms of Service, AI data policies, and pricing limits.</p>
+        </div>
+
+        <div class="meta-block">
+          <div class="stat-row">
+            <span class="stat-label">CANARIES</span>
+            <span id="stat-targets" class="stat-value mono">--</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">EVENTS</span>
+            <span id="stat-changes" class="stat-value mono">--</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">LAST CHECK</span>
+            <span id="stat-updated" class="stat-value mono">--</span>
+          </div>
+          <div class="header-links">
+            <a class="pill-link" href="./feed.xml">Atom /feed.xml</a>
+            <a class="pill-link" href="./api/v1/targets.json">JSON API</a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="toolbar" aria-label="Filters and Navigation">
+        <div class="view-tabs" role="tablist">
+          <button id="tab-timeline" class="tab-btn is-active" type="button" role="tab" aria-selected="true">Drift Timeline</button>
+          <button id="tab-directory" class="tab-btn" type="button" role="tab" aria-selected="false">Monitored Services</button>
+        </div>
+
+        <div class="filter-controls">
+          <label class="sr-only" for="search-input">Search vendor, title, or target ID</label>
+          <input id="search-input" class="search-input" type="search" placeholder="Filter vendor, clause, or target id...">
+
+          <label class="sr-only" for="category-select">Category</label>
+          <select id="category-select" class="category-select">
+            <option value="all">All categories</option>
+            <option value="pricing">pricing</option>
+            <option value="ai-policy">ai-policy</option>
+            <option value="tos">tos</option>
+            <option value="acceptable-use">acceptable-use</option>
+            <option value="privacy">privacy</option>
+            <option value="subprocessors">subprocessors</option>
+          </select>
+        </div>
+
+        <div id="risk-filter-bar" class="risk-filter-bar" aria-label="Risk tag filters"></div>
+      </section>
+
+      <div id="status-banner" class="status-banner" hidden></div>
+
+      <section id="timeline-view" aria-label="Drift Timeline">
+        <div id="baseline-panel" class="baseline-panel" hidden></div>
+        <div id="timeline-list" class="timeline-list"></div>
+      </section>
+
+      <section id="directory-view" aria-label="Monitored Services Directory" hidden>
+        <div class="table-wrap">
+          <table class="directory-table">
+            <thead>
+              <tr>
+                <th>Vendor</th>
+                <th>Document</th>
+                <th>Category</th>
+                <th>Baseline</th>
+                <th>Badge</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody id="directory-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Zero database · Zero tracking · Myers O(ND) diffs · Stateless GitHub Pages</span>
+        <span class="mono">https://drift.codin.gg</span>
+      </div>
+    </footer>
+  </body>
+</html>
