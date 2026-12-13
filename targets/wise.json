@@ -1,0 +1,33 @@
+{
+  "vendor": "Wise",
+  "group": "fintech",
+  "targets": [
+    {
+      "id": "wise-personal-terms",
+      "vendor": "Wise",
+      "group": "fintech",
+      "title": "Wise Personal Customer Agreement and Account Terms",
+      "category": "tos",
+      "url": "https://wise.com/gb/legal/terms-of-use-personal",
+      "extractRootTag": "main",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "Last updated:\\s+[^\\n]+"
+      ]
+    },
+    {
+      "id": "wise-standard-fees",
+      "vendor": "Wise",
+      "group": "fintech",
+      "title": "Wise Personal Account Transfer, Card, and FX Fee Schedule",
+      "category": "pricing",
+      "url": "https://wise.com/gb/pricing/",
+      "extractRootTag": "main",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Sign up",
+        "Register"
+      ]
+    }
+  ]
+}

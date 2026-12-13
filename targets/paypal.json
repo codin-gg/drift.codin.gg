@@ -8,8 +8,10 @@
       "group": "fintech",
       "title": "Rate Limiting Policy for PayPal REST APIs",
       "category": "pricing",
-      "url": "https://developer.paypal.com/api/rate-limiting",
-      "extractRootTag": "main",
+      "url": "https://developer.paypal.com/api/rate-limiting.md",
+      "format": "markdown",
+      "fallbackUrl": "https://developer.paypal.com/api/rate-limiting",
+      "extractRootTag": "body",
       "minExpectedChars": 2000,
       "ignorePatterns": [
         "Copy for LLM",

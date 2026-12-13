@@ -13,7 +13,8 @@
       "minExpectedChars": 1500,
       "ignorePatterns": [
         "Send feedback",
-        "Stay organized with collections"
+        "Stay organized with collections",
+        "Save and categorize content based on your preferences\\.?"
       ]
     },
     {
@@ -27,7 +28,8 @@
       "minExpectedChars": 2000,
       "ignorePatterns": [
         "Send feedback",
-        "Build on the same infrastructure as Google"
+        "Build on the same infrastructure as Google",
+        "Save and categorize content based on your preferences\\.?"
       ]
     }
   ]

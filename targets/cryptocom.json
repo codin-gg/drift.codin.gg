@@ -6,13 +6,15 @@
       "id": "cryptocom-exchange-api-rate-limits",
       "vendor": "Crypto.com",
       "group": "fintech",
-      "title": "Crypto.com Exchange v1 REST and WebSocket Rate Limits",
+      "title": "Crypto.com Exchange API Trading Rate Limits and Fee Schedule",
       "category": "pricing",
-      "url": "https://exchange-docs.crypto.com/exchange/v1/rest-ws/index.html",
-      "extractRootTag": "body",
-      "minExpectedChars": 3000,
+      "url": "https://help.crypto.com/en/articles/3511424-fees-and-limits",
+      "extractRootTag": "article",
+      "minExpectedChars": 2000,
       "ignorePatterns": [
-        "Search"
+        "Search",
+        "Updated over [^\\n]+",
+        "Did this answer your question\\?"
       ]
     }
   ]

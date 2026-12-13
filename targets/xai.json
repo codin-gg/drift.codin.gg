@@ -8,7 +8,9 @@
       "group": "ai",
       "title": "Grok API Data Retention, Non-Training Policy, and Zero Data Retention (ZDR)",
       "category": "ai-policy",
-      "url": "https://docs.grok.com/developers/faq/security",
+      "url": "https://docs.grok.com/developers/faq/security.md",
+      "format": "markdown",
+      "fallbackUrl": "https://docs.grok.com/developers/faq/security",
       "extractRootTag": "main",
       "minExpectedChars": 2000,
       "ignorePatterns": [

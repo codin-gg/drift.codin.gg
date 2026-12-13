@@ -13,7 +13,8 @@
       "minExpectedChars": 3000,
       "ignorePatterns": [
         "On this page",
-        "Need help\\?"
+        "Need help\\?",
+        "\\[View as Markdown\\]\\([^)]+\\)"
       ]
     },
     {
@@ -27,7 +28,7 @@
       "minExpectedChars": 2500,
       "ignorePatterns": [
         "Skip to main content",
-        "Get started"
+        "Get started(?: for free\\.?)?"
       ]
     }
   ]

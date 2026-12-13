@@ -12,7 +12,14 @@ import {
 } from '../src/normalize.js'
 
 describe('multi-format content normalizer (HTML, Markdown, JSON/OpenAPI)', () => {
-  it('scopes extraction to target.extractRootTag and falls back to main -> article -> body', () => {
+  it('scopes extraction to target.extractRootTag (selecting largest top-level match) and falls back cleanly', () => {
+    const multiArticle = '<html><body><article>Tiny card</article><article><h1>Main Article</h1><p>Full legal policy body text here.</p></article></body></html>'
+    const resMulti = normalizeHtml(multiArticle, { extractRootTag: 'article', url: 'https://example.com' })
+    assert.equal(resMulti.markdown, '# Main Article\n\nFull legal policy body text here.\n')
+
+    const unclosedMain = '<main><p>Unclosed main clause.</p>'
+    assert.equal(normalizeHtml(unclosedMain, { extractRootTag: 'main' }).markdown, 'Unclosed main clause.\n')
+
     const withArticle = '<html><body><nav>Menu</nav><article><h1>Title</h1><p>Policy body text.</p></article></body></html>'
     const resArticle = normalizeHtml(withArticle, { extractRootTag: 'main', url: 'https://example.com' })
     assert.equal(resArticle.markdown, '# Title\n\nPolicy body text.\n')
@@ -216,6 +223,7 @@ describe('multi-format content normalizer (HTML, Markdown, JSON/OpenAPI)', () =>
     assert.equal(cleanLinkUrl('/pricing?utm_medium=cpc&nonce=123&plan=team', 'https://acme.test/docs'), 'https://acme.test/pricing?plan=team')
     assert.equal(cleanLinkUrl('http://[invalid', 'https://acme.test'), null)
     assert.equal(cleanLinkUrl('ftp://files.acme.test/a'), null)
+    assert.equal(cleanLinkUrl('/cdn-cgi/l/email-protection#f083919c9583b088de9199', 'https://docs.grok.com'), null)
   })
 
   it('protects legal and technical abbreviations when splitting sentences', () => {
