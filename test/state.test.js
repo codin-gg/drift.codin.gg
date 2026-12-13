@@ -75,12 +75,36 @@ describe('stateless live-site state and archive hydrator', () => {
 
     assert.deepEqual(state, {
       isColdStart: true,
+      schemaVersion: null,
       targetsState: {},
       changes: [],
       eventsById: {},
       archives: { months: [], shards: {} },
       previousSnapshots: {}
     })
+  })
+
+  it('falls back to http:// when GitHub Pages custom-domain TLS cert is still provisioning (ERR_TLS_CERT_ALTNAME_INVALID)', async () => {
+    const state = await hydrateState({
+      baseUrl: 'https://drift.codin.gg',
+      allowColdStart: false,
+      hydrateArchives: false,
+      fetchImpl: async (url) => {
+        if (url.startsWith('https://')) {
+          const err = new Error('fetch failed')
+          err.cause = { code: 'ERR_TLS_CERT_ALTNAME_INVALID' }
+          throw err
+        }
+        if (url.includes('state.json')) {
+          return new Response(JSON.stringify({ schemaVersion: 2, targets: { a: { sha256: '123' } } }), { status: 200 })
+        }
+        return new Response(JSON.stringify({ changes: [] }), { status: 200 })
+      }
+    })
+
+    assert.equal(state.isColdStart, false)
+    assert.equal(state.schemaVersion, 2)
+    assert.equal(state.targetsState.a.sha256, '123')
   })
 
   it('throws on 5xx or network failures unless allowColdStart is enabled', async () => {
