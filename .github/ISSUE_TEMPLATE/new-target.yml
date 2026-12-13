@@ -1,0 +1,43 @@
+name: Suggest a Service to Monitor
+description: Propose a Terms of Service, AI training policy, rate-limit table, or pricing page to watch.
+title: "[Target]: "
+labels: ["target-request"]
+body:
+  - type: input
+    id: vendor
+    attributes:
+      label: Vendor Name
+      placeholder: e.g. Vercel, Fly.io, Twilio
+    validations:
+      required: true
+
+  - type: input
+    id: url
+    attributes:
+      label: Document URL (HTTPS)
+      description: Prefer static HTML, raw `.md` / `llms.txt`, or public JSON pricing manifests over JS-only SPAs.
+      placeholder: https://...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - pricing
+        - ai-policy
+        - tos
+        - acceptable-use
+        - privacy
+        - subprocessors
+    validations:
+      required: true
+
+  - type: textarea
+    id: reason
+    attributes:
+      label: What clauses or quotas should we watch on this page?
+      placeholder: e.g. Free-tier bandwidth allowance, model training opt-out default, overage rates, binding arbitration clause...
+    validations:
+      required: false

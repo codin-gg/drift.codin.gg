@@ -30,7 +30,7 @@ jobs:
       - name: Audit modified target manifests for HTTP 200 and SHA-256 determinism
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" -- 'targets/*.json' | paste -sd, -)
+            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "${{ github.event.pull_request.base.sha }}...HEAD" -- 'targets/*.json' | paste -sd, -)
             if [ -z "$CHANGED_FILES" ]; then
               echo "No modified target JSON files to verify."
               exit 0

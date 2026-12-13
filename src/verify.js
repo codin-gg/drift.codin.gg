@@ -35,9 +35,8 @@ export function parseVerifyArgs (argv = []) {
   return { onlyIds, onlyFiles, summaryFile }
 }
 
-async function loadTargetsFromSpecificFiles (filePaths) {
-  const targets = []
-  const seen = new Set()
+async function extractTargetIdsFromFiles (filePaths) {
+  const ids = new Set()
 
   for (const relOrAbs of filePaths) {
     const absPath = resolve(relOrAbs)
@@ -50,14 +49,11 @@ async function loadTargetsFromSpecificFiles (filePaths) {
     }
     for (const entry of list) {
       const validated = validateTarget(entry, context)
-      if (!seen.has(validated.id)) {
-        seen.add(validated.id)
-        targets.push(validated)
-      }
+      ids.add(validated.id)
     }
   }
 
-  return targets
+  return ids
 }
 
 /**
@@ -95,7 +91,21 @@ export async function verifyTargets (options = {}) {
   if (options.targets) {
     targets = options.targets
   } else if (Array.isArray(options.onlyFiles) && options.onlyFiles.length > 0) {
-    targets = await loadTargetsFromSpecificFiles(options.onlyFiles)
+    const fileIds = await extractTargetIdsFromFiles(options.onlyFiles)
+    const allTargets = options.targetsDir ? await loadTargets(options.targetsDir) : await loadTargets()
+    const matched = allTargets.filter((t) => fileIds.has(t.id))
+    targets = matched.length > 0 ? matched : Array.from(fileIds).map((id) => ({ id }))
+    if (matched.length === 0) {
+      // Fallback when verifying standalone manifest files outside targetsDir in unit tests.
+      targets = []
+      for (const relOrAbs of options.onlyFiles) {
+        const raw = JSON.parse(await readFile(resolve(relOrAbs), 'utf8'))
+        const list = Array.isArray(raw) ? raw : (raw.targets || [])
+        for (const entry of list) {
+          targets.push(validateTarget(entry, { sourceFile: relOrAbs, vendor: raw.vendor, group: raw.group }))
+        }
+      }
+    }
   } else {
     targets = await loadTargets(options.targetsDir)
   }
