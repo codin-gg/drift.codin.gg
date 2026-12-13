@@ -1,0 +1,74 @@
+name: Deploy drift.codin.gg to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: 'Force Pages rebuild and deployment even when 0 drifts are detected'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.pipeline.outputs.should_deploy }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js v26
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install devDependencies
+        run: npm ci
+
+      - name: Lint with neostandard
+        run: npm run lint
+
+      - name: Run unit tests and 95% coverage gate
+        run: npm test
+
+      - name: Run stateless drift pipeline
+        id: pipeline
+        run: node src/runner.js
+        env:
+          ALLOW_COLD_START: '1'
+          FORCE_DEPLOY: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.force_deploy)) && '1' || '0' }}
+
+      - name: Upload GitHub Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.pipeline.outputs.should_deploy == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.should_deploy == 'true'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
