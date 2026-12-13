@@ -1,0 +1,96 @@
+{
+  "vendor": "GitHub",
+  "group": "devtools",
+  "targets": [
+    {
+      "id": "github-actions-system-limits",
+      "vendor": "GitHub",
+      "group": "devtools",
+      "title": "GitHub Actions Workflow Execution, Queuing, and Storage System Limits",
+      "category": "pricing",
+      "url": "https://docs.github.com/en/actions/reference/limits",
+      "extractRootTag": "article",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "Copy markdown",
+        "Use with any LLM",
+        "Ask Copilot"
+      ]
+    },
+    {
+      "id": "github-actions-billing-rules",
+      "vendor": "GitHub",
+      "group": "devtools",
+      "title": "About Billing for GitHub Actions: Compute Credits and GB-Hour Storage",
+      "category": "pricing",
+      "url": "https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions",
+      "extractRootTag": "article",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "Copy markdown",
+        "Use with any LLM",
+        "Ask Copilot"
+      ]
+    },
+    {
+      "id": "github-actions-runner-sku-pricing",
+      "vendor": "GitHub",
+      "group": "devtools",
+      "title": "GitHub Actions Hosted, Larger, ARM64, and GPU Runner Per-Minute Pricing",
+      "category": "pricing",
+      "url": "https://docs.github.com/en/billing/reference/actions-runner-pricing",
+      "extractRootTag": "article",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Copy markdown",
+        "Use with any LLM",
+        "Ask Copilot"
+      ]
+    },
+    {
+      "id": "github-included-metered-usage",
+      "vendor": "GitHub",
+      "group": "devtools",
+      "title": "Metered Product Usage Included by Plan (Actions, Packages, Codespaces, LFS)",
+      "category": "pricing",
+      "url": "https://docs.github.com/en/billing/reference/product-usage-included",
+      "extractRootTag": "article",
+      "minExpectedChars": 1800,
+      "ignorePatterns": [
+        "Copy markdown",
+        "Use with any LLM",
+        "Ask Copilot"
+      ]
+    },
+    {
+      "id": "github-packages-registry-billing",
+      "vendor": "GitHub",
+      "group": "devtools",
+      "title": "GitHub Packages Shared Storage Pooling and Data Transfer Billing",
+      "category": "pricing",
+      "url": "https://docs.github.com/en/billing/concepts/product-billing/github-packages",
+      "extractRootTag": "article",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Copy markdown",
+        "Use with any LLM",
+        "Ask Copilot"
+      ]
+    },
+    {
+      "id": "github-spending-budgets-alerts",
+      "vendor": "GitHub",
+      "group": "devtools",
+      "title": "Setting Up Metered Product and Bundled AI Credit Spending Budgets",
+      "category": "pricing",
+      "url": "https://docs.github.com/en/billing/how-tos/set-up-budgets",
+      "extractRootTag": "article",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Copy markdown",
+        "Use with any LLM",
+        "Ask Copilot"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "vendor": "Crypto.com",
+  "group": "fintech",
+  "targets": [
+    {
+      "id": "cryptocom-exchange-api-rate-limits",
+      "vendor": "Crypto.com",
+      "group": "fintech",
+      "title": "Crypto.com Exchange v1 REST and WebSocket Rate Limits",
+      "category": "pricing",
+      "url": "https://exchange-docs.crypto.com/exchange/v1/rest-ws/index.html",
+      "extractRootTag": "body",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "Search"
+      ]
+    }
+  ]
+}

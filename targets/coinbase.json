@@ -1,0 +1,34 @@
+{
+  "vendor": "Coinbase",
+  "group": "fintech",
+  "targets": [
+    {
+      "id": "coinbase-cdp-v2-rate-limits",
+      "vendor": "Coinbase",
+      "group": "fintech",
+      "title": "Coinbase Developer Platform (CDP v2) Per-Operation Rate Limits",
+      "category": "pricing",
+      "url": "https://docs.cdp.coinbase.com/api-reference/v2/rate-limits",
+      "extractRootTag": "main",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Copy page",
+        "Was this page helpful\\?"
+      ]
+    },
+    {
+      "id": "coinbase-exchange-rate-limits",
+      "vendor": "Coinbase",
+      "group": "fintech",
+      "title": "Coinbase Exchange REST, FIX 5.0, and WebSocket Rate Limits",
+      "category": "pricing",
+      "url": "https://docs.cdp.coinbase.com/exchange/introduction/rate-limits-overview",
+      "extractRootTag": "main",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Copy page",
+        "On this page"
+      ]
+    }
+  ]
+}

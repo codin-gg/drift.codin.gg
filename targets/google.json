@@ -1,0 +1,20 @@
+{
+  "vendor": "Google",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "google-gemini-api-additional-terms",
+      "vendor": "Google",
+      "group": "ai",
+      "title": "Gemini API Additional Terms of Service (Paid vs. Unpaid Data Use)",
+      "category": "tos",
+      "url": "https://aistudio.google.com/docs/terms",
+      "extractRootTag": "article",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "\\blink\\b",
+        "Was this helpful\\?"
+      ]
+    }
+  ]
+}

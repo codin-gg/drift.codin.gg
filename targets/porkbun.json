@@ -1,0 +1,48 @@
+{
+  "vendor": "Porkbun",
+  "group": "saas",
+  "targets": [
+    {
+      "id": "porkbun-domain-registration-agreement",
+      "vendor": "Porkbun",
+      "group": "saas",
+      "title": "Domain Name Registration Agreement",
+      "category": "tos",
+      "url": "https://porkbun.com/legal/agreement/domain_name_registration_agreement",
+      "extractRootTag": "body",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Analytics & Marketing Helps us understand site usage",
+        "Support Chat Powers our AI assistant"
+      ]
+    },
+    {
+      "id": "porkbun-product-terms-of-service",
+      "vendor": "Porkbun",
+      "group": "saas",
+      "title": "Product Terms of Service and Acceptable Use Policy",
+      "category": "acceptable-use",
+      "url": "https://porkbun.com/legal/agreement/product_terms_of_service",
+      "extractRootTag": "body",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Analytics & Marketing Helps us understand site usage",
+        "Support Chat Powers our AI assistant"
+      ]
+    },
+    {
+      "id": "porkbun-data-processing-addendum",
+      "vendor": "Porkbun",
+      "group": "saas",
+      "title": "Data Processing Addendum (Controller and Processor Obligations)",
+      "category": "privacy",
+      "url": "https://porkbun.com/legal/agreement/data_processing_addendum",
+      "extractRootTag": "body",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Analytics & Marketing Helps us understand site usage",
+        "Support Chat Powers our AI assistant"
+      ]
+    }
+  ]
+}

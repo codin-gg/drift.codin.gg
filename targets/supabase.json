@@ -1,0 +1,81 @@
+{
+  "vendor": "Supabase",
+  "group": "cloud",
+  "targets": [
+    {
+      "id": "supabase-billing-overview",
+      "vendor": "Supabase",
+      "group": "cloud",
+      "title": "Billing on Supabase: Variable Usage Fees and Plan Quotas",
+      "category": "pricing",
+      "url": "https://supabase.com/docs/guides/platform/billing-on-supabase",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Edit this page",
+        "Is this helpful\\?",
+        "On this page"
+      ]
+    },
+    {
+      "id": "supabase-fair-use-billing-faq",
+      "vendor": "Supabase",
+      "group": "cloud",
+      "title": "Supabase Billing FAQ, Free Project Limits, and Fair Use Restrictions",
+      "category": "acceptable-use",
+      "url": "https://supabase.com/docs/guides/platform/billing-faq",
+      "extractRootTag": "main",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Edit this page",
+        "Is this helpful\\?",
+        "On this page"
+      ]
+    },
+    {
+      "id": "supabase-spend-cap-cost-control",
+      "vendor": "Supabase",
+      "group": "cloud",
+      "title": "Supabase Cost Control: Spend Cap Coverage and Excluded Metered Items",
+      "category": "pricing",
+      "url": "https://supabase.com/docs/guides/platform/cost-control",
+      "extractRootTag": "main",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Edit this page",
+        "Is this helpful\\?",
+        "On this page"
+      ]
+    },
+    {
+      "id": "supabase-compute-usage-billing",
+      "vendor": "Supabase",
+      "group": "cloud",
+      "title": "Supabase Dedicated Compute Hourly Billing and Monthly Credit Rules",
+      "category": "pricing",
+      "url": "https://supabase.com/docs/guides/platform/manage-your-usage/compute",
+      "extractRootTag": "main",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Edit this page",
+        "Is this helpful\\?",
+        "Switch to new layout"
+      ]
+    },
+    {
+      "id": "supabase-edge-functions-billing",
+      "vendor": "Supabase",
+      "group": "cloud",
+      "title": "Supabase Edge Function Invocations Whole-Package Pricing",
+      "category": "pricing",
+      "url": "https://supabase.com/docs/guides/platform/manage-your-usage/edge-function-invocations",
+      "extractRootTag": "main",
+      "minExpectedChars": 1800,
+      "ignorePatterns": [
+        "Edit this page",
+        "Is this helpful\\?",
+        "Switch to new layout"
+      ]
+    }
+  ]
+}

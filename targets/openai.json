@@ -1,0 +1,20 @@
+{
+  "vendor": "OpenAI",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "openai-enterprise-privacy",
+      "vendor": "OpenAI",
+      "group": "ai",
+      "title": "Enterprise Privacy Commitments and Business Data Usage",
+      "category": "ai-policy",
+      "url": "https://openai.com/enterprise-privacy/",
+      "extractRootTag": "main",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "\\(opens in a new window\\)",
+        "Try ChatGPT"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "vendor": "Docker",
+  "group": "devtools",
+  "targets": [
+    {
+      "id": "docker-hub-pull-rate-limits",
+      "vendor": "Docker",
+      "group": "devtools",
+      "title": "Docker Hub 6-Hour Image Pull Rate Limits and Multi-Arch Accounting",
+      "category": "pricing",
+      "url": "https://docs.docker.com/docker-hub/usage/pulls/",
+      "extractRootTag": "main",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Edit this page",
+        "Request changes",
+        "Table of contents"
+      ]
+    },
+    {
+      "id": "docker-hub-subscription-fair-use",
+      "vendor": "Docker",
+      "group": "devtools",
+      "title": "Docker Hub Subscription Quotas, Fair Use, and Abuse Rate Limits",
+      "category": "acceptable-use",
+      "url": "https://docs.docker.com/docker-hub/usage/",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Edit this page",
+        "Request changes",
+        "Table of contents"
+      ]
+    },
+    {
+      "id": "docker-hub-registry-api-limits",
+      "vendor": "Docker",
+      "group": "devtools",
+      "title": "Docker Hub REST API Reference and Per-Minute Rate Limiting",
+      "category": "pricing",
+      "url": "https://docs.docker.com/reference/api/hub/latest/",
+      "extractRootTag": "body",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Download OpenAPI specification"
+      ]
+    }
+  ]
+}

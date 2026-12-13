@@ -1,0 +1,34 @@
+{
+  "vendor": "Google Cloud",
+  "group": "cloud",
+  "targets": [
+    {
+      "id": "google-cloud-platform-terms",
+      "vendor": "Google Cloud",
+      "group": "cloud",
+      "title": "Google Cloud Platform Terms of Service",
+      "category": "tos",
+      "url": "https://cloud.google.com/terms",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Send feedback",
+        "Stay organized with collections"
+      ]
+    },
+    {
+      "id": "google-cloud-vasi-data-use-terms",
+      "vendor": "Google Cloud",
+      "group": "cloud",
+      "title": "Gemini Enterprise Agent Platform for Industry and Retail Data Use Addendum",
+      "category": "ai-policy",
+      "url": "https://cloud.google.com/retail/data-use-terms",
+      "extractRootTag": "main",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Send feedback",
+        "Build on the same infrastructure as Google"
+      ]
+    }
+  ]
+}

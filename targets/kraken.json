@@ -1,0 +1,20 @@
+{
+  "vendor": "Kraken",
+  "group": "fintech",
+  "targets": [
+    {
+      "id": "kraken-spot-trading-rate-limits",
+      "vendor": "Kraken",
+      "group": "fintech",
+      "title": "Spot Trading Engine Rate Counters, Decay Rates, and Open Order Limits",
+      "category": "pricing",
+      "url": "https://docs.kraken.com/exchange/guides/general/ratelimits",
+      "extractRootTag": "main",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Copy page",
+        "On this page"
+      ]
+    }
+  ]
+}

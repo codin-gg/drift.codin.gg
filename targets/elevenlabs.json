@@ -1,0 +1,20 @@
+{
+  "vendor": "ElevenLabs",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "elevenlabs-terms-of-service",
+      "vendor": "ElevenLabs",
+      "group": "ai",
+      "title": "ElevenLabs Terms of Service (Non-EEA) and Voice Input Licensing",
+      "category": "tos",
+      "url": "https://elevenlabs.io/terms-of-use",
+      "extractRootTag": "main",
+      "minExpectedChars": 3500,
+      "ignorePatterns": [
+        "Sign up",
+        "Contact Sales"
+      ]
+    }
+  ]
+}

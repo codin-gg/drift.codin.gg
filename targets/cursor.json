@@ -1,0 +1,19 @@
+{
+  "vendor": "Cursor",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "cursor-security-privacy-mode",
+      "vendor": "Cursor",
+      "group": "ai",
+      "title": "Cursor Security and Privacy Mode Non-Training Commitments",
+      "category": "ai-policy",
+      "url": "https://cursor.com/security",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Download Cursor"
+      ]
+    }
+  ]
+}

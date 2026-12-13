@@ -1,0 +1,20 @@
+{
+  "vendor": "Cohere",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "cohere-going-live-rate-limits",
+      "vendor": "Cohere",
+      "group": "ai",
+      "title": "Going Live: Trial vs. Production Key Rate Limits and Safety Throttling",
+      "category": "pricing",
+      "url": "https://docs.cohere.com/docs/going-live",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Suggest Edits",
+        "Did this page help you\\?"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "vendor": "Lemon Squeezy",
+  "group": "fintech",
+  "targets": [
+    {
+      "id": "lemonsqueezy-platform-fees",
+      "vendor": "Lemon Squeezy",
+      "group": "fintech",
+      "title": "Merchant of Record Platform and Transaction Fees",
+      "category": "pricing",
+      "url": "https://docs.lemonsqueezy.com/help/getting-started/fees",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Previous",
+        "Next"
+      ]
+    },
+    {
+      "id": "lemonsqueezy-prohibited-products",
+      "vendor": "Lemon Squeezy",
+      "group": "fintech",
+      "title": "Prohibited Products and Restricted Digital Goods Policy",
+      "category": "acceptable-use",
+      "url": "https://docs.lemonsqueezy.com/help/getting-started/prohibited-products",
+      "extractRootTag": "main",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Previous",
+        "Next"
+      ]
+    }
+  ]
+}

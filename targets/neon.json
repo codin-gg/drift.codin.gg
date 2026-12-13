@@ -1,0 +1,34 @@
+{
+  "vendor": "Neon",
+  "group": "cloud",
+  "targets": [
+    {
+      "id": "neon-serverless-plans-quotas",
+      "vendor": "Neon",
+      "group": "cloud",
+      "title": "Neon Serverless Postgres Plan Features, Storage Caps, and Restore Windows",
+      "category": "pricing",
+      "url": "https://neon.com/docs/introduction/plans",
+      "extractRootTag": "main",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "On this page",
+        "Need help\\?"
+      ]
+    },
+    {
+      "id": "neon-pricing-free-tier",
+      "vendor": "Neon",
+      "group": "cloud",
+      "title": "Neon CU-Hour Pricing, Free Plan Hard Suspension, and Claimable DB Limits",
+      "category": "pricing",
+      "url": "https://neon.com/pricing",
+      "extractRootTag": "main",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Skip to main content",
+        "Get started"
+      ]
+    }
+  ]
+}

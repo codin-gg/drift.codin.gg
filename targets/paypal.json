@@ -1,0 +1,22 @@
+{
+  "vendor": "PayPal",
+  "group": "fintech",
+  "targets": [
+    {
+      "id": "paypal-rest-api-rate-limiting",
+      "vendor": "PayPal",
+      "group": "fintech",
+      "title": "Rate Limiting Policy for PayPal REST APIs",
+      "category": "pricing",
+      "url": "https://developer.paypal.com/api/rate-limiting",
+      "extractRootTag": "main",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Copy for LLM",
+        "View as Markdown",
+        "Copy / Export",
+        "If you accept cookies[^\\n]*"
+      ]
+    }
+  ]
+}

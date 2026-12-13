@@ -1,0 +1,32 @@
+{
+  "vendor": "Hugging Face",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "huggingface-hub-rate-limits",
+      "vendor": "Hugging Face",
+      "group": "ai",
+      "title": "Hugging Face Hub 5-Minute Fixed-Window Rate Limits",
+      "category": "pricing",
+      "url": "https://huggingface.co/docs/hub/rate-limits",
+      "extractRootTag": "main",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Update on GitHub"
+      ]
+    },
+    {
+      "id": "huggingface-hub-storage-limits",
+      "vendor": "Hugging Face",
+      "group": "devtools",
+      "title": "Hugging Face Hub Public and Private Repository Storage Limits",
+      "category": "pricing",
+      "url": "https://huggingface.co/docs/hub/storage-limits",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Update on GitHub"
+      ]
+    }
+  ]
+}

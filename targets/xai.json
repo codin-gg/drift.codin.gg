@@ -1,0 +1,20 @@
+{
+  "vendor": "xAI",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "xai-grok-api-security-zdr",
+      "vendor": "xAI",
+      "group": "ai",
+      "title": "Grok API Data Retention, Non-Training Policy, and Zero Data Retention (ZDR)",
+      "category": "ai-policy",
+      "url": "https://docs.grok.com/developers/faq/security",
+      "extractRootTag": "main",
+      "minExpectedChars": 2000,
+      "ignorePatterns": [
+        "Copy for LLM",
+        "View as Markdown"
+      ]
+    }
+  ]
+}

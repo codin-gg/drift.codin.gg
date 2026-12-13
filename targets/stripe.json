@@ -1,0 +1,20 @@
+{
+  "vendor": "Stripe",
+  "group": "fintech",
+  "targets": [
+    {
+      "id": "stripe-prohibited-restricted-businesses",
+      "vendor": "Stripe",
+      "group": "fintech",
+      "title": "Prohibited and Restricted Businesses List",
+      "category": "acceptable-use",
+      "url": "https://stripe.com/legal/restricted-businesses",
+      "extractRootTag": "main",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "Sign in",
+        "Contact sales"
+      ]
+    }
+  ]
+}

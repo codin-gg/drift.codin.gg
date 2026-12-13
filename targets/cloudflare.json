@@ -1,0 +1,48 @@
+{
+  "vendor": "Cloudflare",
+  "group": "cloud",
+  "targets": [
+    {
+      "id": "cloudflare-workers-kv-limits",
+      "vendor": "Cloudflare",
+      "group": "cloud",
+      "title": "Workers KV Free and Paid Platform Quotas",
+      "category": "pricing",
+      "url": "https://developers.cloudflare.com/kv/platform/limits/",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Edit page",
+        "Was this helpful\\?"
+      ]
+    },
+    {
+      "id": "cloudflare-workers-builds-limits",
+      "vendor": "Cloudflare",
+      "group": "cloud",
+      "title": "Workers CI/CD Builds Limits and Per-Minute Overage Pricing",
+      "category": "pricing",
+      "url": "https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Edit page",
+        "Was this helpful\\?"
+      ]
+    },
+    {
+      "id": "cloudflare-workers-spend-management",
+      "vendor": "Cloudflare",
+      "group": "cloud",
+      "title": "Workers Spend Limits, Invocation Rejection, and Uncapped Dependencies",
+      "category": "pricing",
+      "url": "https://developers.cloudflare.com/workers/platform/spend-management/",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Edit page",
+        "Was this helpful\\?"
+      ]
+    }
+  ]
+}

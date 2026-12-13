@@ -1,0 +1,19 @@
+{
+  "vendor": "Mistral AI",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "mistral-row-consumer-terms",
+      "vendor": "Mistral AI",
+      "group": "ai",
+      "title": "Mistral AI Terms of Service and Subscription Rate Limit Clauses",
+      "category": "tos",
+      "url": "https://legal.mistral.ai/terms/row-consumer-terms/",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Table of contents"
+      ]
+    }
+  ]
+}

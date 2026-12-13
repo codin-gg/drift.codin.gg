@@ -1,0 +1,20 @@
+{
+  "vendor": "Anthropic",
+  "group": "ai",
+  "targets": [
+    {
+      "id": "anthropic-claude-api-rate-limits",
+      "vendor": "Anthropic",
+      "group": "ai",
+      "title": "Claude API Rate Limits, Cache-Aware ITPM, and Spend Tiers",
+      "category": "pricing",
+      "url": "https://platform.claude.com/docs/en/api/rate-limits",
+      "extractRootTag": "main",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "On this page",
+        "Was this page helpful\\?"
+      ]
+    }
+  ]
+}

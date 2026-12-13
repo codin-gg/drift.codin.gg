@@ -1,0 +1,47 @@
+{
+  "vendor": "Tailscale",
+  "group": "saas",
+  "targets": [
+    {
+      "id": "tailscale-pricing-quotas",
+      "vendor": "Tailscale",
+      "group": "saas",
+      "title": "Tailscale Seat Pricing, Tagged Resource Quotas, and Ephemeral Minutes",
+      "category": "pricing",
+      "url": "https://tailscale.com/pricing",
+      "extractRootTag": "main",
+      "minExpectedChars": 3000,
+      "ignorePatterns": [
+        "Get started - it's free!",
+        "Contact Sales"
+      ]
+    },
+    {
+      "id": "tailscale-free-plan-limits",
+      "vendor": "Tailscale",
+      "group": "saas",
+      "title": "Free Pricing Plans, 6-User Personal Tailnet Limit, and OSI Discounts",
+      "category": "pricing",
+      "url": "https://tailscale.com/docs/account/manage-plans/free-plans-discounts",
+      "extractRootTag": "main",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Toggle Tailscale",
+        "On this page"
+      ]
+    },
+    {
+      "id": "tailscale-aperture-terms",
+      "vendor": "Tailscale",
+      "group": "saas",
+      "title": "Tailscale Aperture Terms and Usage-Based Fee Provisions",
+      "category": "tos",
+      "url": "https://aperture.tailscale.com/terms",
+      "extractRootTag": "main",
+      "minExpectedChars": 1500,
+      "ignorePatterns": [
+        "Sign in"
+      ]
+    }
+  ]
+}

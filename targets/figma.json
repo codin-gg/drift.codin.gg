@@ -1,0 +1,34 @@
+{
+  "vendor": "Figma",
+  "group": "saas",
+  "targets": [
+    {
+      "id": "figma-ai-credits-policy",
+      "vendor": "Figma",
+      "group": "saas",
+      "title": "How Figma AI Seat Credits and Agentic Credit Consumption Work",
+      "category": "pricing",
+      "url": "https://help.figma.com/hc/en-us/articles/33459875669015-How-Figma-AI-credits-work",
+      "extractRootTag": "article",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Was this article helpful\\?",
+        "Related articles"
+      ]
+    },
+    {
+      "id": "figma-ai-content-training",
+      "vendor": "Figma",
+      "group": "saas",
+      "title": "Manage AI Feature Access, Governance+, and Content Training Opt-Out",
+      "category": "ai-policy",
+      "url": "https://help.figma.com/hc/en-us/articles/17725942479127-Manage-AI-settings-and-content-training-for-your-team-or-organization",
+      "extractRootTag": "article",
+      "minExpectedChars": 2500,
+      "ignorePatterns": [
+        "Was this article helpful\\?",
+        "Related articles"
+      ]
+    }
+  ]
+}
