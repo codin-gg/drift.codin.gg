@@ -109,6 +109,8 @@ describe('editorial frontend UI helpers and CSP invariants', () => {
     assert.ok(!html.includes('unsafe-inline'))
     assert.ok(!/\sstyle\s*=/.test(html))
     assert.ok(!/\son[a-z]+\s*=/.test(html))
+    assert.match(html, /rel="icon" type="image\/svg\+xml" href="\/favicon\.svg"/)
+    assert.match(html, /rel="alternate icon" type="image\/png" sizes="32x32" href="\/favicon-32x32\.png"/)
     assert.match(html, /application\/atom\+xml.*https:\/\/drift\.codin\.gg\/feed\.xml/)
     assert.match(html, /application\/feed\+json.*https:\/\/drift\.codin\.gg\/feed\.json/)
 

@@ -15,7 +15,7 @@ import {
 
 const DEFAULT_DIST_DIR = fileURLToPath(new URL('../dist', import.meta.url))
 const DEFAULT_PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url))
-const PUBLIC_ASSETS = ['index.html', 'style.css', 'app.js', 'ui-helpers.js', 'favicon.svg']
+const PUBLIC_ASSETS = ['index.html', 'style.css', 'app.js', 'ui-helpers.js', 'favicon.svg', 'favicon-32x32.png']
 
 async function copyIfExists (srcPath, destPath) {
   try {
