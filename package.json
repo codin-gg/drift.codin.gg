@@ -1,0 +1,20 @@
+{
+  "name": "drift.codin.gg",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-database, zero-dependency static Terms-of-Service, Pricing Quota, and Canary Diff Engine.",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-functions=95 test/*.test.js",
+    "build": "node src/runner.js --build",
+    "verify": "node src/verify.js"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "neostandard": "^0.12.0"
+  }
+}
