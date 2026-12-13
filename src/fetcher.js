@@ -1,6 +1,7 @@
-import { normalizeHtml } from './normalize.js'
+import { normalizeContent } from './normalize.js'
+import { inferFormatFromUrl } from './schema.js'
 
-export const USER_AGENT = 'Mozilla/5.0 (compatible; drift.codin.gg/0.1; +https://drift.codin.gg)'
+export const USER_AGENT = 'Mozilla/5.0 (compatible; drift.codin.gg/0.2; +https://drift.codin.gg)'
 
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504])
 
@@ -10,18 +11,39 @@ function defaultSleep (ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/**
- * Fetches and normalizes a single target URL with 15s timeout, 1 retry on 429/5xx/timeout,
- * and anti-flap validation against bot interstitials and truncated responses.
- * @param {{ id: string, url: string, extractRootTag?: string, minExpectedChars: number, ignorePatterns?: string[] }} target
- * @param {{ fetchImpl?: typeof fetch, sleepImpl?: (ms: number) => Promise<void>, timeoutMs?: number, retryBackoffMs?: number, normalizeFn?: typeof normalizeHtml }} [options]
- */
-export async function fetchTarget (target, options = {}) {
+function acceptHeaderForFormat (format) {
+  if (format === 'markdown') {
+    return 'text/markdown,text/plain;q=0.95,text/html;q=0.5'
+  }
+  if (format === 'json' || format === 'openapi') {
+    return 'application/json,text/plain;q=0.9'
+  }
+  return 'text/html,application/xhtml+xml,text/plain;q=0.9'
+}
+
+async function fetchSingleCandidate (target, candidateUrl, candidateFormat, options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch
   const sleepImpl = options.sleepImpl || defaultSleep
   const timeoutMs = options.timeoutMs ?? 15000
   const retryBackoffMs = options.retryBackoffMs ?? 1500
-  const normalizeFn = options.normalizeFn || normalizeHtml
+  const normalizeFn = options.normalizeFn || normalizeContent
+  const previousState = options.previousState || null
+
+  const canUseConditional = Boolean(
+    previousState?.sha256 &&
+    (!previousState.resolvedUrl || previousState.resolvedUrl === candidateUrl) &&
+    (previousState.etag || previousState.lastModified)
+  )
+
+  const headers = {
+    'User-Agent': USER_AGENT,
+    Accept: acceptHeaderForFormat(candidateFormat)
+  }
+
+  if (canUseConditional) {
+    if (previousState.etag) headers['If-None-Match'] = previousState.etag
+    if (previousState.lastModified) headers['If-Modified-Since'] = previousState.lastModified
+  }
 
   let lastStatus = 0
   let lastError = null
@@ -33,12 +55,9 @@ export async function fetchTarget (target, options = {}) {
 
     let res
     try {
-      res = await fetchImpl(target.url, {
+      res = await fetchImpl(candidateUrl, {
         method: 'GET',
-        headers: {
-          'User-Agent': USER_AGENT,
-          Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9'
-        },
+        headers,
         signal: AbortSignal.timeout(timeoutMs)
       })
     } catch (err) {
@@ -48,6 +67,19 @@ export async function fetchTarget (target, options = {}) {
     }
 
     lastStatus = res.status
+
+    if (canUseConditional && res.status === 304) {
+      return {
+        ok: true,
+        notModified: true,
+        targetId: target.id,
+        status: 304,
+        resolvedUrl: candidateUrl,
+        format: candidateFormat,
+        etag: res.headers?.get('etag') || previousState.etag || null,
+        lastModified: res.headers?.get('last-modified') || previousState.lastModified || null
+      }
+    }
 
     if (RETRYABLE_STATUSES.has(res.status)) {
       lastError = `HTTP ${res.status}`
@@ -60,19 +92,35 @@ export async function fetchTarget (target, options = {}) {
         targetId: target.id,
         reason: 'FETCH_DEGRADED',
         status: res.status,
+        resolvedUrl: candidateUrl,
         detail: `HTTP ${res.status}`
       }
     }
 
-    const rawHtml = await res.text()
-    const { markdown, sha256 } = normalizeFn(rawHtml, target)
-
-    if (BOT_INTERSTITIAL_RE.test(rawHtml) && markdown.length < target.minExpectedChars * 1.5) {
+    const rawBody = await res.text()
+    let normalized
+    try {
+      normalized = normalizeFn(rawBody, { ...target, url: candidateUrl, format: candidateFormat })
+    } catch (err) {
       return {
         ok: false,
         targetId: target.id,
         reason: 'FETCH_DEGRADED',
         status: res.status,
+        resolvedUrl: candidateUrl,
+        detail: `PARSE_ERROR (${err.message})`
+      }
+    }
+
+    const { markdown, sha256 } = normalized
+
+    if (BOT_INTERSTITIAL_RE.test(rawBody) && markdown.length < target.minExpectedChars * 1.5) {
+      return {
+        ok: false,
+        targetId: target.id,
+        reason: 'FETCH_DEGRADED',
+        status: res.status,
+        resolvedUrl: candidateUrl,
         detail: 'BOT_INTERSTITIAL'
       }
     }
@@ -83,17 +131,23 @@ export async function fetchTarget (target, options = {}) {
         targetId: target.id,
         reason: 'FETCH_DEGRADED',
         status: res.status,
+        resolvedUrl: candidateUrl,
         detail: `TOO_SHORT (${markdown.length} < ${target.minExpectedChars})`
       }
     }
 
     return {
       ok: true,
+      notModified: false,
       targetId: target.id,
       status: 200,
+      resolvedUrl: candidateUrl,
+      format: candidateFormat,
+      etag: res.headers?.get('etag') || null,
+      lastModified: res.headers?.get('last-modified') || null,
       markdown,
       sha256,
-      rawLength: rawHtml.length
+      rawLength: rawBody.length
     }
   }
 
@@ -102,14 +156,46 @@ export async function fetchTarget (target, options = {}) {
     targetId: target.id,
     reason: 'FETCH_DEGRADED',
     status: lastStatus,
+    resolvedUrl: candidateUrl,
     detail: lastError || 'FETCH_FAILED'
   }
 }
 
 /**
+ * Fetches and normalizes a single target URL with conditional ETag/304 support,
+ * 1 retry on 429/5xx/timeout, automatic fallbackUrl failover, and anti-flap guards.
+ * @param {{ id: string, url: string, format?: string, fallbackUrl?: string | null, fallbackFormat?: string | null, extractRootTag?: string, minExpectedChars: number, ignorePatterns?: string[] }} target
+ * @param {object} [options]
+ */
+export async function fetchTarget (target, options = {}) {
+  const primaryFormat = target.format || 'html'
+  const primaryResult = await fetchSingleCandidate(target, target.url, primaryFormat, options)
+
+  if (primaryResult.ok || !target.fallbackUrl) {
+    return { ...primaryResult, usedFallback: false }
+  }
+
+  const fallbackFormat = target.fallbackFormat || inferFormatFromUrl(target.fallbackUrl, primaryFormat)
+  const fallbackResult = await fetchSingleCandidate(target, target.fallbackUrl, fallbackFormat, options)
+  if (fallbackResult.ok) {
+    return {
+      ...fallbackResult,
+      usedFallback: true,
+      primaryFailure: primaryResult.detail
+    }
+  }
+
+  return {
+    ...primaryResult,
+    usedFallback: false,
+    fallbackFailure: fallbackResult.detail
+  }
+}
+
+/**
  * Fetches all targets using a bounded worker pool (concurrency=8) with per-hostname spacing (500ms).
- * @param {Array<{ id: string, url: string, extractRootTag?: string, minExpectedChars: number, ignorePatterns?: string[] }>} targets
- * @param {{ concurrency?: number, hostSpacingMs?: number, nowImpl?: () => number, sleepImpl?: (ms: number) => Promise<void>, fetchImpl?: typeof fetch, timeoutMs?: number, retryBackoffMs?: number }} [options]
+ * @param {object[]} targets
+ * @param {object} [options]
  */
 export async function fetchAllTargets (targets, options = {}) {
   if (!Array.isArray(targets) || targets.length === 0) {
@@ -118,8 +204,9 @@ export async function fetchAllTargets (targets, options = {}) {
 
   const concurrency = Math.max(1, options.concurrency ?? 8)
   const hostSpacingMs = Math.max(0, options.hostSpacingMs ?? 500)
-  const nowImpl = options.nowImpl || (() => Date.now())
+  const nowImpl = options.nowImpl || Date.now
   const sleepImpl = options.sleepImpl || defaultSleep
+  const targetsState = options.targetsState || null
 
   const results = new Array(targets.length)
   const nextHostSlot = new Map()
@@ -144,7 +231,11 @@ export async function fetchAllTargets (targets, options = {}) {
       cursor += 1
       const target = targets[idx]
       await reserveHostSlot(target.url)
-      results[idx] = await fetchTarget(target, { ...options, sleepImpl })
+      results[idx] = await fetchTarget(target, {
+        ...options,
+        sleepImpl,
+        previousState: options.previousState ?? targetsState?.[target.id] ?? null
+      })
     }
   }
 
