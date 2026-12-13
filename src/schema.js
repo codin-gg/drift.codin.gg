@@ -13,6 +13,8 @@ export const VALID_CATEGORIES = Object.freeze([
 
 export const VALID_ROOT_TAGS = Object.freeze(['main', 'article', 'body'])
 
+export const VALID_FORMATS = Object.freeze(['html', 'markdown', 'json', 'openapi'])
+
 export const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const FALLBACK_MANIFEST = {
@@ -26,6 +28,7 @@ const FALLBACK_MANIFEST = {
       title: 'GitHub Terms of Service',
       category: 'tos',
       url: 'https://docs.github.com/en/site-policy/github-terms/github-terms-of-service',
+      format: 'html',
       extractRootTag: 'article',
       minExpectedChars: 1500,
       ignorePatterns: []
@@ -44,11 +47,46 @@ function assertNonEmptyString (value, field, label) {
   return value.trim()
 }
 
+function validateHttpsUrl (rawValue, field, label) {
+  const rawUrl = assertNonEmptyString(rawValue, field, label)
+  let parsedUrl
+  try {
+    parsedUrl = new URL(rawUrl)
+  } catch {
+    throw new Error(`${label}: invalid ${field} "${rawUrl}"`)
+  }
+  if (parsedUrl.protocol !== 'https:') {
+    throw new Error(`${label}: ${field} must use https:// (${rawUrl})`)
+  }
+  return parsedUrl.toString()
+}
+
 function resolveDirPath (targetsDir) {
   if (targetsDir instanceof URL) {
     return fileURLToPath(targetsDir)
   }
   return targetsDir
+}
+
+/**
+ * Infers content format from a URL extension if not explicitly configured.
+ * @param {string} urlString
+ * @param {string} [defaultFormat='html']
+ * @returns {'html' | 'markdown' | 'json' | 'openapi'}
+ */
+export function inferFormatFromUrl (urlString, defaultFormat = 'html') {
+  try {
+    const pathname = new URL(urlString).pathname.toLowerCase()
+    if (pathname.endsWith('.md') || pathname.endsWith('.mdx') || pathname.endsWith('.txt')) {
+      return 'markdown'
+    }
+    if (pathname.endsWith('.json')) {
+      return 'json'
+    }
+  } catch {
+    // Fall back to defaultFormat below.
+  }
+  return VALID_FORMATS.includes(defaultFormat) ? defaultFormat : 'html'
 }
 
 /**
@@ -77,15 +115,30 @@ export function validateTarget (raw, context = {}) {
     throw new Error(`${label}: invalid category "${category}"`)
   }
 
-  const rawUrl = assertNonEmptyString(raw.url, 'url', label)
-  let parsedUrl
-  try {
-    parsedUrl = new URL(rawUrl)
-  } catch {
-    throw new Error(`${label}: invalid url "${rawUrl}"`)
+  const url = validateHttpsUrl(raw.url, 'url', label)
+
+  const format = raw.format === undefined
+    ? 'html'
+    : assertNonEmptyString(raw.format, 'format', label)
+
+  if (!VALID_FORMATS.includes(format)) {
+    throw new Error(`${label}: invalid format "${format}"`)
   }
-  if (parsedUrl.protocol !== 'https:') {
-    throw new Error(`${label}: url must use https:// (${rawUrl})`)
+
+  let fallbackUrl = null
+  let fallbackFormat = null
+  if (raw.fallbackUrl !== undefined && raw.fallbackUrl !== null) {
+    fallbackUrl = validateHttpsUrl(raw.fallbackUrl, 'fallbackUrl', label)
+    if (raw.fallbackFormat !== undefined && raw.fallbackFormat !== null) {
+      fallbackFormat = assertNonEmptyString(raw.fallbackFormat, 'fallbackFormat', label)
+      if (!VALID_FORMATS.includes(fallbackFormat)) {
+        throw new Error(`${label}: invalid fallbackFormat "${fallbackFormat}"`)
+      }
+    } else {
+      fallbackFormat = inferFormatFromUrl(fallbackUrl, format)
+    }
+  } else if (raw.fallbackFormat !== undefined && raw.fallbackFormat !== null) {
+    throw new Error(`${label}: "fallbackFormat" requires "fallbackUrl"`)
   }
 
   const extractRootTag = raw.extractRootTag === undefined
@@ -111,7 +164,6 @@ export function validateTarget (raw, context = {}) {
       throw new Error(`${label}: ignorePatterns[${index}] must be a string`)
     }
     try {
-      // Validate compilation with the exact flags used by the normalizer.
       RegExp(pattern, 'gmi')
     } catch (err) {
       throw new Error(`${label}: invalid ignorePatterns[${index}] "${pattern}": ${err.message}`)
@@ -125,7 +177,10 @@ export function validateTarget (raw, context = {}) {
     group,
     title,
     category,
-    url: parsedUrl.toString(),
+    url,
+    format,
+    fallbackUrl,
+    fallbackFormat,
     extractRootTag,
     minExpectedChars,
     ignorePatterns

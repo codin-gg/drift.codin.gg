@@ -7,7 +7,9 @@ import { join } from 'node:path'
 import {
   ID_PATTERN,
   VALID_CATEGORIES,
+  VALID_FORMATS,
   VALID_ROOT_TAGS,
+  inferFormatFromUrl,
   loadTargets,
   seedFallbackTargets,
   validateTarget
@@ -24,6 +26,7 @@ describe('schema validator and manifest loader', () => {
     for (const target of targets) {
       assert.match(target.id, ID_PATTERN)
       assert.ok(VALID_CATEGORIES.includes(target.category))
+      assert.ok(VALID_FORMATS.includes(target.format))
       assert.ok(VALID_ROOT_TAGS.includes(target.extractRootTag))
       assert.ok(target.url.startsWith('https://'))
       assert.ok(target.minExpectedChars >= 200)
@@ -31,7 +34,7 @@ describe('schema validator and manifest loader', () => {
     }
   })
 
-  it('applies default extractRootTag, minExpectedChars, ignorePatterns, and context fields', () => {
+  it('applies default format, fallbackUrl, extractRootTag, minExpectedChars, and context fields', () => {
     const validated = validateTarget(
       {
         id: 'acme-terms',
@@ -49,10 +52,44 @@ describe('schema validator and manifest loader', () => {
       title: 'Acme Terms of Service',
       category: 'tos',
       url: 'https://acme.example/terms',
+      format: 'html',
+      fallbackUrl: null,
+      fallbackFormat: null,
       extractRootTag: 'main',
       minExpectedChars: 1000,
       ignorePatterns: []
     })
+  })
+
+  it('supports markdown/json/openapi formats and infers fallbackFormat from fallbackUrl', () => {
+    const mdFallback = validateTarget({
+      id: 'acme-limits',
+      vendor: 'Acme',
+      title: 'Acme Limits',
+      category: 'pricing',
+      url: 'https://acme.example/docs/limits',
+      fallbackUrl: 'https://acme.example/docs/limits.md'
+    })
+    assert.equal(mdFallback.fallbackUrl, 'https://acme.example/docs/limits.md')
+    assert.equal(mdFallback.fallbackFormat, 'markdown')
+
+    const explicitJson = validateTarget({
+      id: 'acme-openapi',
+      vendor: 'Acme',
+      title: 'Acme OpenAPI',
+      category: 'pricing',
+      format: 'openapi',
+      url: 'https://acme.example/openapi.json',
+      fallbackUrl: 'https://acme.example/v2/spec',
+      fallbackFormat: 'json'
+    })
+    assert.equal(explicitJson.format, 'openapi')
+    assert.equal(explicitJson.fallbackFormat, 'json')
+
+    assert.equal(inferFormatFromUrl('https://acme.example/llms.txt'), 'markdown')
+    assert.equal(inferFormatFromUrl('https://acme.example/pricing.json'), 'json')
+    assert.equal(inferFormatFromUrl('https://acme.example/page', 'html'), 'html')
+    assert.equal(inferFormatFromUrl('not a url', 'unknown'), 'html')
   })
 
   it('defaults group to "general" when omitted in both target and context', () => {
@@ -85,8 +122,12 @@ describe('schema validator and manifest loader', () => {
     assert.throws(() => validateTarget({ ...base, vendor: '   ' }), /"vendor"/)
     assert.throws(() => validateTarget({ ...base, title: '' }), /"title"/)
     assert.throws(() => validateTarget({ ...base, category: 'unknown' }), /invalid category/)
+    assert.throws(() => validateTarget({ ...base, format: 'pdf' }), /invalid format/)
     assert.throws(() => validateTarget({ ...base, url: 'not-a-url' }), /invalid url/)
     assert.throws(() => validateTarget({ ...base, url: 'http://example.com' }), /https:\/\//)
+    assert.throws(() => validateTarget({ ...base, fallbackUrl: 'http://example.com' }), /https:\/\//)
+    assert.throws(() => validateTarget({ ...base, fallbackFormat: 'markdown' }), /requires "fallbackUrl"/)
+    assert.throws(() => validateTarget({ ...base, fallbackUrl: 'https://example.com/a', fallbackFormat: 'xml' }), /invalid fallbackFormat/)
     assert.throws(() => validateTarget({ ...base, extractRootTag: 'div' }), /invalid extractRootTag/)
     assert.throws(() => validateTarget({ ...base, minExpectedChars: 199 }), /minExpectedChars/)
     assert.throws(() => validateTarget({ ...base, minExpectedChars: 250.5 }), /minExpectedChars/)
@@ -102,7 +143,6 @@ describe('schema validator and manifest loader', () => {
       assert.equal(seeded.length, 1)
       assert.equal(seeded[0].id, 'github-terms-of-service')
 
-      // Overwrite with an array-shaped manifest and verify loading still works.
       await writeFile(
         join(tempDir, 'array.json'),
         JSON.stringify([
