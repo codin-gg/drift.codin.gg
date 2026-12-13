@@ -7,6 +7,7 @@
     <title>drift.codin.gg — Silent Policy &amp; Quota Diff Engine</title>
     <meta name="description" content="Zero-database surveillance of vendor Terms of Service, AI training clauses, pricing quotas, and rate limits.">
     <link rel="alternate" type="application/atom+xml" title="drift.codin.gg — Silent Policy & Quota Changes" href="https://drift.codin.gg/feed.xml">
+    <link rel="alternate" type="application/feed+json" title="drift.codin.gg — JSON Feed 1.1" href="https://drift.codin.gg/feed.json">
     <link rel="stylesheet" href="./style.css">
     <script type="module" src="./app.js"></script>
   </head>
@@ -17,7 +18,7 @@
           <div class="eyebrow">
             <a class="brand-mark" href="https://codin.gg">codin.gg</a>
             <span class="sep">/</span>
-            <span class="mono">SILENT POLICY &amp; QUOTA CANARY</span>
+            <span class="mono">SILENT POLICY &amp; QUOTA CANARY · v2</span>
           </div>
           <h1>drift.codin.gg</h1>
           <p class="subtitle">Stateless sentence-per-line surveillance across 50 vendor Terms of Service, AI data policies, and pricing limits.</p>
@@ -37,8 +38,10 @@
             <span id="stat-updated" class="stat-value mono">--</span>
           </div>
           <div class="header-links">
-            <a class="pill-link" href="./feed.xml">Atom /feed.xml</a>
-            <a class="pill-link" href="./api/v1/targets.json">JSON API</a>
+            <a id="active-feed-link" class="pill-link" href="./feed.xml">Atom /feed.xml</a>
+            <a class="pill-link" href="./feed.json">JSON Feed</a>
+            <a class="pill-link" href="./feeds/drift.opml">OPML</a>
+            <a class="pill-link" href="./api/v1/targets.json">API</a>
           </div>
         </div>
       </div>
@@ -46,14 +49,31 @@
 
     <main class="container">
       <section class="toolbar" aria-label="Filters and Navigation">
-        <div class="view-tabs" role="tablist">
-          <button id="tab-timeline" class="tab-btn is-active" type="button" role="tab" aria-selected="true">Drift Timeline</button>
-          <button id="tab-directory" class="tab-btn" type="button" role="tab" aria-selected="false">Monitored Services</button>
+        <div class="toolbar-top">
+          <div class="view-tabs" role="tablist">
+            <button id="tab-timeline" class="tab-btn is-active" type="button" role="tab" aria-selected="true">Drift Timeline</button>
+            <button id="tab-directory" class="tab-btn" type="button" role="tab" aria-selected="false">Monitored Services</button>
+          </div>
+
+          <div class="diff-mode-group" aria-label="Diff layout mode">
+            <button id="mode-unified" class="mode-btn is-active" type="button">Unified</button>
+            <button id="mode-split" class="mode-btn" type="button">Split</button>
+          </div>
         </div>
 
         <div class="filter-controls">
           <label class="sr-only" for="search-input">Search vendor, title, or target ID</label>
-          <input id="search-input" class="search-input" type="search" placeholder="Filter vendor, clause, or target id...">
+          <input id="search-input" class="search-input" type="search" placeholder="Press / to filter vendor, clause, delta, or target id...">
+
+          <label class="sr-only" for="group-select">Domain Group</label>
+          <select id="group-select" class="category-select">
+            <option value="all">All groups</option>
+            <option value="ai">ai</option>
+            <option value="cloud">cloud</option>
+            <option value="fintech">fintech</option>
+            <option value="devtools">devtools</option>
+            <option value="saas">saas</option>
+          </select>
 
           <label class="sr-only" for="category-select">Category</label>
           <select id="category-select" class="category-select">
@@ -65,12 +85,24 @@
             <option value="privacy">privacy</option>
             <option value="subprocessors">subprocessors</option>
           </select>
+
+          <label class="sr-only" for="severity-select">Severity</label>
+          <select id="severity-select" class="category-select">
+            <option value="all">All severities</option>
+            <option value="critical">critical</option>
+            <option value="high">high</option>
+            <option value="medium">medium</option>
+            <option value="editorial">editorial</option>
+          </select>
         </div>
 
         <div id="risk-filter-bar" class="risk-filter-bar" aria-label="Risk tag filters"></div>
+        <div id="archive-bar" class="archive-bar" hidden></div>
       </section>
 
       <div id="status-banner" class="status-banner" hidden></div>
+
+      <section id="target-drawer" class="target-drawer" aria-label="Monitored Service Inspector" hidden></section>
 
       <section id="timeline-view" aria-label="Drift Timeline">
         <div id="baseline-panel" class="baseline-panel" hidden></div>
@@ -85,9 +117,9 @@
                 <th>Vendor</th>
                 <th>Document</th>
                 <th>Category</th>
-                <th>Baseline</th>
+                <th>Baseline &amp; Health</th>
                 <th>Badge</th>
-                <th>Source</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="directory-body"></tbody>
@@ -98,7 +130,7 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>Zero database · Zero tracking · Myers O(ND) diffs · Stateless GitHub Pages</span>
+        <span>Zero database · Zero tracking · Myers O(ND) diffs · Merkle provenance · Shortcuts: <kbd>/</kbd> search, <kbd>j</kbd>/<kbd>k</kbd> navigate, <kbd>Enter</kbd> inspect</span>
         <span class="mono">https://drift.codin.gg</span>
       </div>
     </footer>
