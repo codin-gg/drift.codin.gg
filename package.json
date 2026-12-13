@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "description": "Zero-database, zero-dependency static Terms-of-Service, Pricing Quota, and Canary Diff Engine.",
+  "homepage": "https://drift.codin.gg",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/codin-gg/drift.codin.gg.git"
+  },
   "engines": {
     "node": ">=26.0.0"
   },
