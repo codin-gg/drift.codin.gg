@@ -58,6 +58,11 @@ const NOISY_ROLES = new Set([
 
 const COOKIE_SIGNATURE_RE = /(?:cookie[-_]?(?:banner|consent|notice|modal|popup|bar)|onetrust|cybotcookiebot|gdpr[-_]?(?:banner|consent)|consent[-_]?banner)/i
 
+// Quote-aware HTML attribute body so '>' inside Tailwind classes like class="[&>strong]:..." never closes a tag prematurely.
+const QUOTED_ATTRS_SRC = '(?:\\s(?:"[^"]*"|\'[^\']*\'|[^\'">])*)'
+const TAG_TOKEN_RE = /<\/?([a-zA-Z][a-zA-Z0-9:-]*)(?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?>/g
+const ANY_HTML_TAG_RE = /<\/?[a-zA-Z!/?](?:"[^"]*"|'[^']*'|[^'">])*>/g
+
 const ABBREVIATIONS = [
   'U.S.C.', 'L.L.C.', 'e.g.', 'i.e.', 'etc.', 'vs.', 'v.',
   'U.S.', 'U.K.', 'E.U.', 'Sec.', 'Art.', 'Nos.', 'No.',
@@ -146,19 +151,21 @@ export function cleanLinkUrl (href, baseUrl = 'https://drift.codin.gg') {
 }
 
 /**
- * Strips raw non-content blocks (script, style, svg, noscript, iframe, etc.).
+ * Strips raw non-content blocks (script, style, svg, noscript, iframe, etc.) using quote-safe tag scanning.
  * @param {string} html
  * @returns {string}
  */
 function stripRawBlocks (html) {
-  let out = html.replace(/<!DOCTYPE[^>]*>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
-  const tagTokenRe = /<\/?([a-zA-Z][a-zA-Z0-9:-]*)(?:\s[^>]*)?>/g
+  const out = html
+    .replace(/<!DOCTYPE(?:"[^"]*"|'[^']*'|[^'">])*>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+
   let result = ''
   let lastIndex = 0
   let activeTag = null
   let depth = 0
 
-  for (const match of out.matchAll(tagTokenRe)) {
+  for (const match of out.matchAll(TAG_TOKEN_RE)) {
     const full = match[0]
     const tagName = match[1].toLowerCase()
     const isClosing = full.startsWith('</')
@@ -194,8 +201,7 @@ function stripRawBlocks (html) {
   if (!activeTag) {
     result += out.slice(lastIndex)
   }
-  out = result
-  return out
+  return result
 }
 
 /**
@@ -213,12 +219,12 @@ function extractRootHtml (html, preferredTag) {
   }
 
   for (const targetTag of candidates) {
-    const openRe = new RegExp(`<${targetTag}(?:\\s[^>]*)?>`, 'i')
+    const openRe = new RegExp(`<${targetTag}${QUOTED_ATTRS_SRC}?>`, 'i')
     const openMatch = openRe.exec(html)
     if (!openMatch) continue
 
     const startInner = openMatch.index + openMatch[0].length
-    const tagScanRe = new RegExp(`<(/?)${targetTag}(?:\\s[^>]*)?>`, 'gi')
+    const tagScanRe = new RegExp(`<(/?)${targetTag}${QUOTED_ATTRS_SRC}?>`, 'gi')
     tagScanRe.lastIndex = startInner
     let depth = 1
     let scanMatch
@@ -267,13 +273,12 @@ function hasNoisyAttributes (tagText) {
  * @returns {string}
  */
 function stripBoilerplate (html) {
-  const tagTokenRe = /<\/?([a-zA-Z][a-zA-Z0-9:-]*)(?:\s[^>]*)?>/g
   let result = ''
   let lastIndex = 0
   let skipTag = null
   let skipDepth = 0
 
-  for (const match of html.matchAll(tagTokenRe)) {
+  for (const match of html.matchAll(TAG_TOKEN_RE)) {
     const full = match[0]
     const tagName = match[1].toLowerCase()
     const isClosing = full.startsWith('</')
@@ -318,10 +323,16 @@ function extractAttr (attrs, name) {
   return m ? (m[1] ?? m[2] ?? m[3] ?? '') : null
 }
 
-function stripInlineTagsAndDecode (fragment) {
-  return decodeEntities(fragment.replace(/<[^>]+>/g, ''))
+function stripTagsWithBoundaryGlue (fragment) {
+  // Block/container spans introduce a space boundary so adjacent <span>Foo</span><span>Bar</span> never fuse into FooBar.
+  const spaced = fragment.replace(
+    /<\/?(?:div|p|br|span|li|section|article|h[1-6]|td|th)(?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?>/gi,
+    ' '
+  )
+  return decodeEntities(spaced.replace(ANY_HTML_TAG_RE, ''))
     .replace(/\u00a0/g, ' ')
     .replace(/[ \t\r\n]+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
     .trim()
 }
 
@@ -352,6 +363,35 @@ export function splitSentences (line) {
     .filter(Boolean)
 }
 
+function finalizeMarkdownAndHash (rawMarkdown, ignorePatterns) {
+  let markdown = rawMarkdown
+
+  // Strip empty markdown links `[](...)` and separate adjacent fused links `)[` -> `) [`.
+  markdown = markdown
+    .replace(/\[\s*\]\([^)]*\)/g, '')
+    .replace(/\)\[(?=[^\]]+\]\()/g, ') [')
+
+  const patterns = Array.isArray(ignorePatterns) ? ignorePatterns : []
+  for (const pattern of patterns) {
+    const re = new RegExp(pattern, 'gmi')
+    markdown = markdown.replace(re, '')
+  }
+
+  const finalLines = markdown
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trimEnd())
+
+  const joined = finalLines.join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/(\n?- [^\n]+)\n{2,}(?=- )/g, '$1\n')
+    .replace(/(\n?\|[^\n]+\|)\n{2,}(?=\|)/g, '$1\n')
+    .trim()
+
+  const finalMarkdown = joined ? `${joined}\n` : ''
+  const sha256 = createHash('sha256').update(finalMarkdown, 'utf8').digest('hex')
+  return { markdown: finalMarkdown, sha256 }
+}
+
 /**
  * Deterministically normalizes raw HTML into canonical sentence-per-line Markdown + SHA-256 hex.
  * @param {string} rawHtml
@@ -375,8 +415,9 @@ export function normalizeHtml (rawHtml, target = {}) {
   })
 
   // Convert <pre> blocks into fenced Markdown blocks.
-  work = work.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_full, inner) => {
-    const codeText = decodeEntities(inner.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))
+  const preRe = new RegExp(`<pre${QUOTED_ATTRS_SRC}?>([\\s\\S]*?)<\\/pre>`, 'gi')
+  work = work.replace(preRe, (_full, inner) => {
+    const codeText = decodeEntities(inner.replace(/<br\s*\/?>/gi, '\n').replace(ANY_HTML_TAG_RE, ''))
       .replace(/\u00a0/g, ' ')
       .replace(/^\n+|\n+$/g, '')
     const token = `\uE000PRE_${preBlocks.length}\uE000`
@@ -392,67 +433,86 @@ export function normalizeHtml (rawHtml, target = {}) {
   })
 
   // Convert inline <code>...</code> to backtick spans.
-  work = work.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_full, inner) => {
-    const text = stripInlineTagsAndDecode(inner)
+  const codeRe = new RegExp(`<code${QUOTED_ATTRS_SRC}?>([\\s\\S]*?)<\\/code>`, 'gi')
+  work = work.replace(codeRe, (_full, inner) => {
+    const text = stripTagsWithBoundaryGlue(inner)
     if (!text) return ''
     const token = `\uE000CODE_${codeSpans.length}\uE000`
     codeSpans.push(`\`${text}\``)
     return token
   })
 
-  // Convert <a href="...">label</a> to clean Markdown links or plain text.
+  // Convert <a href="...">...</a> (preserving wrapped headings like <a><h3>Title</h3></a>).
   const baseUrl = target.url || 'https://drift.codin.gg'
-  work = work.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (_full, attrs, inner) => {
-    const label = decodeEntities(inner.replace(/<[^>]+>/g, ''))
-      .replace(/\u00a0/g, ' ')
-      .replace(/[ \t\r\n]+/g, ' ')
-      .trim()
+  const anchorRe = new RegExp(`<a(${QUOTED_ATTRS_SRC}?)>([\\s\\S]*?)<\\/a>`, 'gi')
+  work = work.replace(anchorRe, (_full, attrs, inner) => {
+    const wrappedHeading = new RegExp(`^\\s*<h([1-6])${QUOTED_ATTRS_SRC}?>([\\s\\S]*?)<\\/h\\1>\\s*$`, 'i').exec(inner)
+    const label = stripTagsWithBoundaryGlue(wrappedHeading ? wrappedHeading[2] : inner)
     if (!label) return ''
-    const href = extractAttr(attrs, 'href')
+    const href = extractAttr(attrs || '', 'href')
     const cleanUrl = cleanLinkUrl(href, baseUrl)
-    return cleanUrl ? `[${label}](${cleanUrl})` : label
+    const formatted = cleanUrl ? `[${label}](${cleanUrl})` : label
+    if (wrappedHeading) {
+      return `\n\n${'#'.repeat(Number(wrappedHeading[1]))} ${formatted}\n\n`
+    }
+    return formatted
   })
 
-  // Convert table rows to pipe-delimited Markdown rows.
-  work = work.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_full, rowInner) => {
-    const cells = []
-    for (const cellMatch of rowInner.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)) {
-      const cellText = decodeEntities(cellMatch[1].replace(/<[^>]+>/g, ''))
-        .replace(/\u00a0/g, ' ')
-        .replace(/[ \t\r\n]+/g, ' ')
-        .replace(/\|/g, '\\|')
-        .trim()
-      cells.push(cellText)
-    }
-    if (cells.length === 0) return ''
-    return `\n| ${cells.join(' | ')} |\n`
-  })
+  // Convert tables and table rows to pipe-delimited GFM Markdown rows with header separator.
+  const tableRe = new RegExp(`<table${QUOTED_ATTRS_SRC}?>([\\s\\S]*?)<\\/table>`, 'gi')
+  const trRe = new RegExp(`<tr${QUOTED_ATTRS_SRC}?>([\\s\\S]*?)<\\/tr>`, 'gi')
+  const cellRe = new RegExp(`<(t[hd])${QUOTED_ATTRS_SRC}?>([\\s\\S]*?)<\\/t[hd]>`, 'gi')
+
+  const renderRows = (fragment) => {
+    let emittedHeaderSep = false
+    return fragment.replace(trRe, (_full, rowInner) => {
+      const cells = []
+      let hasTh = false
+      for (const cellMatch of rowInner.matchAll(cellRe)) {
+        if (cellMatch[1].toLowerCase() === 'th') hasTh = true
+        const cellText = stripTagsWithBoundaryGlue(cellMatch[2]).replace(/\|/g, '\\|')
+        cells.push(cellText)
+      }
+      if (cells.length === 0) return ''
+      const rowLine = `| ${cells.join(' | ')} |`
+      if (hasTh && !emittedHeaderSep) {
+        emittedHeaderSep = true
+        const sepLine = `| ${cells.map(() => '---').join(' | ')} |`
+        return `\n${rowLine}\n${sepLine}\n`
+      }
+      return `\n${rowLine}\n`
+    })
+  }
+
+  work = work.replace(tableRe, (_full, tableInner) => `\n\n${renderRows(tableInner)}\n\n`)
+  work = renderRows(work)
 
   // Convert headings <h1>..<h6> to Markdown headings.
-  work = work.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_full, levelStr, inner) => {
-    const headingText = decodeEntities(inner.replace(/<[^>]+>/g, ''))
-      .replace(/\u00a0/g, ' ')
-      .replace(/[ \t\r\n]+/g, ' ')
-      .trim()
+  const headingRe = new RegExp(`<h([1-6])${QUOTED_ATTRS_SRC}?>([\\s\\S]*?)<\\/h\\1>`, 'gi')
+  work = work.replace(headingRe, (_full, levelStr, inner) => {
+    const headingText = stripTagsWithBoundaryGlue(inner)
     if (!headingText) return '\n\n'
     return `\n\n${'#'.repeat(Number(levelStr))} ${headingText}\n\n`
   })
 
-  // Convert list items, breaks, horizontal rules, and block boundaries.
+  // Convert list items, breaks, horizontal rules, block boundaries, and inline tags with spacing glue.
   work = work
-    .replace(/<li\b[^>]*>/gi, '\n- ')
+    .replace(new RegExp(`<li${QUOTED_ATTRS_SRC}?>`, 'gi'), '\n- ')
     .replace(/<\/li>/gi, '\n')
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<hr\b[^>]*\/?>/gi, '\n\n---\n\n')
-    .replace(/<\/?(?:p|div|section|article|blockquote|ul|ol|dl|dt|dd|table|thead|tbody|tfoot|figure|figcaption|address|details|summary)\b[^>]*>/gi, '\n\n')
-    .replace(/<[^>]+>/g, '')
+    .replace(new RegExp(`<hr${QUOTED_ATTRS_SRC}?\\/?>`, 'gi'), '\n\n---\n\n')
+    .replace(
+      new RegExp(`<\\/?(?:p|div|section|article|blockquote|ul|ol|dl|dt|dd|table|thead|tbody|tfoot|figure|figcaption|address|details|summary)${QUOTED_ATTRS_SRC}?>`, 'gi'),
+      '\n\n'
+    )
+    .replace(new RegExp(`<\\/?span${QUOTED_ATTRS_SRC}?>`, 'gi'), ' ')
+    .replace(ANY_HTML_TAG_RE, '')
 
-  // Decode remaining entities and normalize horizontal whitespace.
   work = decodeEntities(work)
     .replace(/\u00a0/g, ' ')
     .replace(/[ \t]+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
 
-  // Sentence-per-line splitting across non-structural lines.
   const expandedLines = []
   for (const rawLine of work.split('\n')) {
     const trimmed = rawLine.trim()
@@ -466,30 +526,142 @@ export function normalizeHtml (rawHtml, target = {}) {
   }
 
   let markdown = expandedLines.join('\n')
-
-  // Restore inline code spans and fenced <pre> blocks.
   markdown = markdown.replace(/\uE000CODE_(\d+)\uE000/g, (_full, idx) => codeSpans[Number(idx)] ?? '')
   markdown = markdown.replace(/\uE000PRE_(\d+)\uE000/g, (_full, idx) => preBlocks[Number(idx)] ?? '')
 
-  // Apply target-specific ignorePatterns.
-  const ignorePatterns = Array.isArray(target.ignorePatterns) ? target.ignorePatterns : []
-  for (const pattern of ignorePatterns) {
-    const re = new RegExp(pattern, 'gmi')
-    markdown = markdown.replace(re, '')
+  return finalizeMarkdownAndHash(markdown, target.ignorePatterns)
+}
+
+/**
+ * Normalizes native Markdown / MDX / llms.txt sources into canonical sentence-per-line Markdown.
+ * @param {string} rawMarkdown
+ * @param {{ url?: string, ignorePatterns?: string[] }} [target]
+ * @returns {{ markdown: string, sha256: string }}
+ */
+export function normalizeMarkdownSource (rawMarkdown, target = {}) {
+  let work = typeof rawMarkdown === 'string'
+    ? rawMarkdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+    : ''
+
+  // Strip YAML frontmatter at start of file.
+  work = work.replace(/^---\n[\s\S]*?\n---\n+/, '')
+
+  const preBlocks = []
+  const codeSpans = []
+
+  work = work.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1$/gm, (block) => {
+    const token = `\uE000PRE_${preBlocks.length}\uE000`
+    preBlocks.push(block)
+    return `\n\n${token}\n\n`
+  })
+
+  work = work.replace(/`([^`\n]+)`/g, (_full, inner) => {
+    const token = `\uE000CODE_${codeSpans.length}\uE000`
+    codeSpans.push(`\`${inner}\``)
+    return token
+  })
+
+  // Strip HTML/MDX comments and top-level MDX import/export declarations outside code fences.
+  work = work
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^\s*(?:import|export)\s+[^\n]+$/gm, '')
+    .replace(ANY_HTML_TAG_RE, ' ')
+
+  // Clean relative and tracking URLs inside Markdown links `[label](href)`.
+  const baseUrl = target.url || 'https://drift.codin.gg'
+  work = work.replace(/!?\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (full, rawLabel, rawHref) => {
+    if (full.startsWith('![')) return ''
+    const label = rawLabel.trim()
+    if (!label) return ''
+    const cleanUrl = cleanLinkUrl(rawHref, baseUrl)
+    return cleanUrl ? `[${label}](${cleanUrl})` : label
+  })
+
+  work = decodeEntities(work)
+    .replace(/\u00a0/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+
+  const expandedLines = []
+  for (const rawLine of work.split('\n')) {
+    const trimmed = rawLine.trim()
+    if (!trimmed) {
+      expandedLines.push('')
+      continue
+    }
+    for (const sentence of splitSentences(trimmed)) {
+      expandedLines.push(sentence)
+    }
   }
 
-  // Final deterministic whitespace normalization.
-  const finalLines = markdown
-    .split('\n')
-    .map((line) => line.replace(/[ \t]+/g, ' ').trimEnd())
+  let markdown = expandedLines.join('\n')
+  markdown = markdown.replace(/\uE000CODE_(\d+)\uE000/g, (_full, idx) => codeSpans[Number(idx)] ?? '')
+  markdown = markdown.replace(/\uE000PRE_(\d+)\uE000/g, (_full, idx) => preBlocks[Number(idx)] ?? '')
 
-  const joined = finalLines.join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/(\n?- [^\n]+)\n{2,}(?=- )/g, '$1\n')
-    .replace(/(\n?\|[^\n]+\|)\n{2,}(?=\|)/g, '$1\n')
-    .trim()
-  const finalMarkdown = joined ? `${joined}\n` : ''
-  const sha256 = createHash('sha256').update(finalMarkdown, 'utf8').digest('hex')
+  return finalizeMarkdownAndHash(markdown, target.ignorePatterns)
+}
 
-  return { markdown: finalMarkdown, sha256 }
+function flattenJsonValue (value, pathPrefix, lines) {
+  if (value === null || typeof value !== 'object') {
+    lines.push(`${pathPrefix} = ${JSON.stringify(value)}`)
+    return
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      lines.push(`${pathPrefix} = []`)
+      return
+    }
+    for (let i = 0; i < value.length; i += 1) {
+      flattenJsonValue(value[i], `${pathPrefix}[${i}]`, lines)
+    }
+    return
+  }
+
+  const keys = Object.keys(value).sort()
+  if (keys.length === 0) {
+    lines.push(`${pathPrefix} = {}`)
+    return
+  }
+
+  for (const key of keys) {
+    const segment = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key)
+      ? `.${key}`
+      : `[${JSON.stringify(key)}]`
+    flattenJsonValue(value[key], `${pathPrefix}${segment}`, lines)
+  }
+}
+
+/**
+ * Normalizes JSON or OpenAPI documents into deterministic sorted path-per-line records.
+ * @param {string} rawJson
+ * @param {{ ignorePatterns?: string[] }} [target]
+ * @returns {{ markdown: string, sha256: string }}
+ */
+export function normalizeJsonSource (rawJson, target = {}) {
+  const text = typeof rawJson === 'string' ? rawJson.trim() : ''
+  if (!text) {
+    return finalizeMarkdownAndHash('', target.ignorePatterns)
+  }
+
+  const parsed = JSON.parse(text)
+  const lines = []
+  flattenJsonValue(parsed, '$', lines)
+  return finalizeMarkdownAndHash(lines.join('\n'), target.ignorePatterns)
+}
+
+/**
+ * Dispatches content normalization by target format ('html' | 'markdown' | 'json' | 'openapi').
+ * @param {string} rawBody
+ * @param {{ format?: string, url?: string, extractRootTag?: string, ignorePatterns?: string[] }} [target]
+ * @returns {{ markdown: string, sha256: string }}
+ */
+export function normalizeContent (rawBody, target = {}) {
+  const format = target.format || 'html'
+  if (format === 'markdown') {
+    return normalizeMarkdownSource(rawBody, target)
+  }
+  if (format === 'json' || format === 'openapi') {
+    return normalizeJsonSource(rawBody, target)
+  }
+  return normalizeHtml(rawBody, target)
 }
