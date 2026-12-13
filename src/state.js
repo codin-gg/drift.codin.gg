@@ -20,6 +20,7 @@ function buildCacheBustedUrl (baseUrl, path, nowMs) {
 function coldStartState () {
   return {
     isColdStart: true,
+    schemaVersion: null,
     targetsState: {},
     changes: [],
     eventsById: {},
@@ -40,6 +41,21 @@ function requestInit (timeoutMs) {
   }
 }
 
+function isTlsAltNameProvisioningError (err) {
+  return err?.cause?.code === 'ERR_TLS_CERT_ALTNAME_INVALID'
+}
+
+async function fetchWithHttpProvisioningFallback (fetchImpl, url, init) {
+  try {
+    return await fetchImpl(url, init)
+  } catch (err) {
+    if (url.startsWith('https://') && isTlsAltNameProvisioningError(err)) {
+      return await fetchImpl(`http://${url.slice('https://'.length)}`, init)
+    }
+    throw err
+  }
+}
+
 /**
  * Fetches a single previous normalized Markdown snapshot from the live deployed site.
  * @param {string} targetId
@@ -54,7 +70,7 @@ export async function fetchPreviousSnapshot (targetId, options = {}) {
   const url = buildCacheBustedUrl(baseUrl, `/snapshots/${encodeURIComponent(targetId)}.md`, nowMs)
 
   try {
-    const res = await fetchImpl(url, requestInit(timeoutMs))
+    const res = await fetchWithHttpProvisioningFallback(fetchImpl, url, requestInit(timeoutMs))
     if (!res.ok) {
       return null
     }
@@ -78,7 +94,7 @@ async function fetchJsonWithRetry (url, options = {}) {
 
     let res
     try {
-      res = await fetchImpl(url, requestInit(timeoutMs))
+      res = await fetchWithHttpProvisioningFallback(fetchImpl, url, requestInit(timeoutMs))
     } catch (err) {
       lastError = err
       continue
@@ -211,7 +227,7 @@ export async function hydrateState (options = {}) {
   const stateUrl = buildCacheBustedUrl(baseUrl, '/api/v1/state.json', nowMs)
   let stateRes
   try {
-    stateRes = await fetchImpl(stateUrl, requestInit(timeoutMs))
+    stateRes = await fetchWithHttpProvisioningFallback(fetchImpl, stateUrl, requestInit(timeoutMs))
   } catch (err) {
     if (allowColdStart) return coldStartState()
     throw new Error(`Failed to hydrate state from ${stateUrl}: ${err.message}`)
@@ -227,6 +243,7 @@ export async function hydrateState (options = {}) {
   }
 
   const stateData = await stateRes.json()
+  const schemaVersion = Number.isInteger(stateData?.schemaVersion) ? stateData.schemaVersion : null
   const targetsState = stateData && typeof stateData.targets === 'object' && stateData.targets !== null
     ? stateData.targets
     : {}
@@ -234,7 +251,7 @@ export async function hydrateState (options = {}) {
   const changesUrl = buildCacheBustedUrl(baseUrl, '/api/v1/changes.json', nowMs)
   let changes = []
   try {
-    const changesRes = await fetchImpl(changesUrl, requestInit(timeoutMs))
+    const changesRes = await fetchWithHttpProvisioningFallback(fetchImpl, changesUrl, requestInit(timeoutMs))
     if (changesRes.status === 404) {
       changes = []
     } else if (!changesRes.ok) {
@@ -282,6 +299,7 @@ export async function hydrateState (options = {}) {
 
   return {
     isColdStart: false,
+    schemaVersion,
     targetsState,
     changes,
     eventsById,

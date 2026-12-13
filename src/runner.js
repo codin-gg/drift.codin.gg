@@ -9,6 +9,8 @@ import { analyzeImpact } from './impact.js'
 import { GENESIS_EVENT_HASH, archiveToWayback, computeEventHash } from './archiver.js'
 import { buildDist } from './build.js'
 
+export const CURRENT_SCHEMA_VERSION = 2
+
 /**
  * Generates an immutable deterministic event ID for a detected drift event.
  * @param {string} detectedAt
@@ -113,6 +115,8 @@ export async function runPipeline (options = {}) {
   const existingChanges = Array.isArray(hydrated.changes) ? [...hydrated.changes] : []
   const newEvents = []
 
+  const isSchemaUpgrade = Number.isInteger(hydrated.schemaVersion) &&
+    hydrated.schemaVersion < CURRENT_SCHEMA_VERSION
   let chainHeadHash = existingChanges[0]?.eventSha256 || GENESIS_EVENT_HASH
   let baselineAdded = false
   let driftDetected = false
@@ -194,14 +198,15 @@ export async function runPipeline (options = {}) {
       continue
     }
 
-    // Case B — Brand-New Target or Cold Start: anchor baseline silently with zero synthetic diffs.
-    if (!prevState || !prevState.sha256) {
+    // Case B — Brand-New Target, Cold Start, or Normalizer Schema Migration (v1 -> v2):
+    // anchor canonical v2 baseline silently without emitting synthetic formatting diffs.
+    if (!prevState || !prevState.sha256 || isSchemaUpgrade) {
       snapshotsById[target.id] = fetchResult.markdown
       nextTargetsState[target.id] = {
         sha256: fetchResult.sha256,
-        firstSeenAt: now,
+        firstSeenAt: prevState?.firstSeenAt ?? now,
         lastCheckedAt: now,
-        lastChangedAt: null,
+        lastChangedAt: prevState?.lastChangedAt ?? null,
         health: 'ok',
         lastHttpStatus: fetchResult.status ?? 200,
         degradedReason: null,
@@ -211,7 +216,9 @@ export async function runPipeline (options = {}) {
         lastModified: fetchResult.lastModified ?? null,
         resolvedUrl: fetchResult.resolvedUrl ?? target.url
       }
-      baselineAdded = true
+      if (!prevState || prevState.sha256 !== fetchResult.sha256 || isSchemaUpgrade) {
+        baselineAdded = true
+      }
       continue
     }
 

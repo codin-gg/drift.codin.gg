@@ -269,6 +269,39 @@ describe('pipeline runner v2 and verify CLI', () => {
     assert.equal(cliRes.shouldDeploy, false)
     assert.equal(cliRes.buildResult, null)
     assert.match(logs[0], /should_deploy=false/)
+
+    // Verify v1 -> v2 schemaVersion upgrade re-anchors baselines silently while preserving firstSeenAt.
+    const migRes = await runPipeline({
+      targets,
+      nowInstant: Temporal.Instant.from('2026-12-13T16:00:00Z'),
+      forceDeploy: false,
+      hydratedState: {
+        isColdStart: false,
+        schemaVersion: 1,
+        targetsState: {
+          stable: {
+            sha256: 'v1-old-table-format-hash',
+            firstSeenAt: '2026-12-01T00:00:00Z',
+            lastCheckedAt: '2026-12-13T09:00:00Z',
+            lastChangedAt: null,
+            health: 'ok'
+          }
+        },
+        changes: [],
+        eventsById: {},
+        archives: { months: [], shards: {} },
+        previousSnapshots: {}
+      },
+      fetchResults: [
+        { ok: true, targetId: 'stable', status: 200, markdown: md, sha256: sha256(md) }
+      ],
+      distDir: join(tmpdir(), `drift-mig-${Date.now()}`)
+    })
+    await rm(migRes.buildResult.distDir, { recursive: true, force: true })
+    assert.equal(migRes.newEvents.length, 0)
+    assert.equal(migRes.baselineAdded, true)
+    assert.equal(migRes.targetsState.stable.firstSeenAt, '2026-12-01T00:00:00Z')
+    assert.equal(migRes.targetsState.stable.sha256, sha256(md))
   })
 
   it('audits target determinism via verifyTargets, CLI flags (--only, --files, --summary-file), and default sleep', async () => {
