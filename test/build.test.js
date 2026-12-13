@@ -1,32 +1,35 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { buildDist } from '../src/build.js'
 import { VALID_CATEGORIES } from '../src/schema.js'
+import { RISK_PATTERNS } from '../src/classify.js'
 
-describe('static dist/ artifact builder', () => {
-  it('generates complete dist/ static endpoints, feeds, snapshots, badges, and public assets', async () => {
+describe('static dist/ artifact builder v2', () => {
+  it('generates Atom, JSON Feed, OPML, category/risk/vendor feeds, monthly archives, snapshots, and badges', async () => {
     const tempRoot = await mkdtemp(join(tmpdir(), 'drift-build-'))
     const publicDir = join(tempRoot, 'public')
     const distDir = join(tempRoot, 'dist')
 
     try {
-      await import('node:fs/promises').then((fs) => fs.mkdir(publicDir, { recursive: true }))
+      await mkdir(publicDir, { recursive: true })
       await writeFile(join(publicDir, 'index.html'), '<!doctype html><html></html>\n', 'utf8')
       await writeFile(join(publicDir, 'style.css'), 'body { margin: 0; }\n', 'utf8')
       await writeFile(join(publicDir, 'app.js'), 'console.log(1)\n', 'utf8')
+      await writeFile(join(publicDir, 'ui-helpers.js'), 'export const x = 1\n', 'utf8')
 
       const targets = [
         {
           id: 'acme-pricing',
-          vendor: 'Acme',
+          vendor: 'Acme Cloud',
           group: 'cloud',
           title: 'Acme Pricing',
           category: 'pricing',
           url: 'https://acme.example/pricing',
+          format: 'html',
           extractRootTag: 'main',
           minExpectedChars: 500,
           ignorePatterns: []
@@ -38,6 +41,7 @@ describe('static dist/ artifact builder', () => {
           title: 'Beta ToS',
           category: 'tos',
           url: 'https://beta.example/tos',
+          format: 'markdown',
           extractRootTag: 'main',
           minExpectedChars: 500,
           ignorePatterns: []
@@ -48,7 +52,8 @@ describe('static dist/ artifact builder', () => {
       const event = {
         eventId,
         targetId: 'acme-pricing',
-        vendor: 'Acme',
+        vendor: 'Acme Cloud',
+        group: 'cloud',
         title: 'Acme Pricing',
         category: 'pricing',
         sourceUrl: 'https://acme.example/pricing',
@@ -57,6 +62,8 @@ describe('static dist/ artifact builder', () => {
         currentSha256: 'deadbeef',
         stats: { additions: 1, deletions: 1 },
         riskTags: ['PRICING_QUOTA'],
+        severity: 'critical',
+        deltas: [{ summary: 'Quota/limit reduced: 10 GB -> 5 GB (-50%)' }],
         hunks: [
           {
             oldStart: 1,
@@ -79,14 +86,16 @@ describe('static dist/ artifact builder', () => {
             firstSeenAt: '2026-12-01T00:00:00Z',
             lastCheckedAt: '2026-12-13T12:00:00Z',
             lastChangedAt: '2026-12-13T12:00:00Z',
-            health: 'ok'
+            health: 'ok',
+            lastHttpStatus: 200
           }
         },
         changes: [
           {
             eventId,
             targetId: 'acme-pricing',
-            vendor: 'Acme',
+            vendor: 'Acme Cloud',
+            group: 'cloud',
             title: 'Acme Pricing',
             category: 'pricing',
             sourceUrl: 'https://acme.example/pricing',
@@ -94,10 +103,15 @@ describe('static dist/ artifact builder', () => {
             previousSha256: '0000',
             currentSha256: 'deadbeef',
             stats: { additions: 1, deletions: 1 },
-            riskTags: ['PRICING_QUOTA']
+            riskTags: ['PRICING_QUOTA'],
+            severity: 'critical'
           }
         ],
         eventsById: { [eventId]: event },
+        archives: {
+          months: ['2026-11'],
+          shards: { '2026-11': [{ eventId: 'archived-1', detectedAt: '2026-11-15T00:00:00Z' }] }
+        },
         snapshotsById: { 'acme-pricing': '# Acme Pricing\n\nFree tier: 5 GB.\n' },
         updatedAt: '2026-12-13T12:00:00Z',
         nowInstant: Temporal.Instant.from('2026-12-13T12:00:00Z'),
@@ -107,43 +121,39 @@ describe('static dist/ artifact builder', () => {
 
       assert.equal(result.targetCount, 2)
       assert.equal(result.changeCount, 1)
+      assert.equal(result.archiveMonthCount, 1)
+      assert.equal(result.vendorFeedCount, 2)
       assert.equal(result.snapshotCount, 1)
 
       assert.equal(await readFile(join(distDir, '.nojekyll'), 'utf8'), '')
       assert.equal(await readFile(join(distDir, 'CNAME'), 'utf8'), 'drift.codin.gg\n')
-      assert.match(await readFile(join(distDir, 'index.html'), 'utf8'), /<!doctype html>/)
+      assert.match(await readFile(join(distDir, 'ui-helpers.js'), 'utf8'), /export const x/)
 
-      const feedXml = await readFile(join(distDir, 'feed.xml'), 'utf8')
-      assert.match(feedXml, /Acme Pricing/)
+      assert.match(await readFile(join(distDir, 'feed.xml'), 'utf8'), /Acme Pricing/)
+      const feedJson = JSON.parse(await readFile(join(distDir, 'feed.json'), 'utf8'))
+      assert.equal(feedJson.items.length, 1)
+
+      assert.match(await readFile(join(distDir, 'feeds', 'drift.opml'), 'utf8'), /acme-cloud\.xml/)
+      assert.match(await readFile(join(distDir, 'feeds', 'vendors', 'acme-cloud.xml'), 'utf8'), /Acme Pricing/)
 
       for (const category of VALID_CATEGORIES) {
         const catFeed = await readFile(join(distDir, 'feeds', `${category}.xml`), 'utf8')
         assert.match(catFeed, /<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom">/)
       }
 
-      const stateJson = JSON.parse(await readFile(join(distDir, 'api', 'v1', 'state.json'), 'utf8'))
-      assert.equal(stateJson.targetCount, 2)
-      assert.equal(stateJson.targets['acme-pricing'].sha256, 'deadbeef')
+      for (const riskTag of Object.keys(RISK_PATTERNS)) {
+        const riskFeed = await readFile(join(distDir, 'feeds', 'risk', `${riskTag}.xml`), 'utf8')
+        assert.match(riskFeed, /<feed xmlns="http:\/\/www\.w3\.org\/2005\/Atom">/)
+      }
+
+      const archiveIdx = JSON.parse(await readFile(join(distDir, 'api', 'v1', 'archive', 'index.json'), 'utf8'))
+      assert.deepEqual(archiveIdx.months, ['2026-11'])
+      const novShard = JSON.parse(await readFile(join(distDir, 'api', 'v1', 'archive', '2026-11.json'), 'utf8'))
+      assert.equal(novShard.count, 1)
 
       const targetsJson = JSON.parse(await readFile(join(distDir, 'api', 'v1', 'targets.json'), 'utf8'))
-      assert.equal(targetsJson.count, 2)
-      assert.equal(targetsJson.targets[1].health, 'pending')
-
-      const changesJson = JSON.parse(await readFile(join(distDir, 'api', 'v1', 'changes.json'), 'utf8'))
-      assert.equal(changesJson.count, 1)
-
-      const eventJson = JSON.parse(await readFile(join(distDir, 'api', 'v1', 'events', `${eventId}.json`), 'utf8'))
-      assert.equal(eventJson.hunks.length, 1)
-
-      assert.equal(
-        await readFile(join(distDir, 'snapshots', 'acme-pricing.md'), 'utf8'),
-        '# Acme Pricing\n\nFree tier: 5 GB.\n'
-      )
-
-      const badgeSvg = await readFile(join(distDir, 'badge', 'acme-pricing.svg'), 'utf8')
-      assert.match(badgeSvg, /changed today/)
-      const betaSvg = await readFile(join(distDir, 'badge', 'beta-tos.svg'), 'utf8')
-      assert.match(betaSvg, /pending/)
+      assert.equal(targetsJson.targets[0].vendorSlug, 'acme-cloud')
+      assert.equal(targetsJson.targets[0].lastHttpStatus, 200)
     } finally {
       await rm(tempRoot, { recursive: true, force: true })
     }

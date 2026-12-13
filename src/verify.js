@@ -1,4 +1,7 @@
-import { loadTargets } from './schema.js'
+import { readFile, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+
+import { loadTargets, validateTarget } from './schema.js'
 import { fetchAllTargets } from './fetcher.js'
 import { computeDiff } from './diff.js'
 
@@ -7,12 +10,101 @@ function defaultSleep (ms) {
 }
 
 /**
- * Audits all configured targets twice separated by `intervalMs` to verify
+ * Parses CLI flags for `node src/verify.js [--only=id1,id2] [--files=targets/a.json] [--summary-file=out.md]`.
+ * @param {string[]} [argv]
+ * @returns {{ onlyIds: string[] | null, onlyFiles: string[] | null, summaryFile: string | null }}
+ */
+export function parseVerifyArgs (argv = []) {
+  let onlyIds = null
+  let onlyFiles = null
+  let summaryFile = null
+
+  for (const arg of argv) {
+    if (arg.startsWith('--only=')) {
+      const ids = arg.slice('--only='.length).split(',').map((s) => s.trim()).filter(Boolean)
+      if (ids.length > 0) onlyIds = ids
+    } else if (arg.startsWith('--files=')) {
+      const files = arg.slice('--files='.length).split(',').map((s) => s.trim()).filter(Boolean)
+      if (files.length > 0) onlyFiles = files
+    } else if (arg.startsWith('--summary-file=')) {
+      const path = arg.slice('--summary-file='.length).trim()
+      if (path) summaryFile = path
+    }
+  }
+
+  return { onlyIds, onlyFiles, summaryFile }
+}
+
+async function loadTargetsFromSpecificFiles (filePaths) {
+  const targets = []
+  const seen = new Set()
+
+  for (const relOrAbs of filePaths) {
+    const absPath = resolve(relOrAbs)
+    const raw = JSON.parse(await readFile(absPath, 'utf8'))
+    const list = Array.isArray(raw) ? raw : (raw.targets || [])
+    const context = {
+      sourceFile: relOrAbs,
+      vendor: typeof raw.vendor === 'string' ? raw.vendor : undefined,
+      group: typeof raw.group === 'string' ? raw.group : undefined
+    }
+    for (const entry of list) {
+      const validated = validateTarget(entry, context)
+      if (!seen.has(validated.id)) {
+        seen.add(validated.id)
+        targets.push(validated)
+      }
+    }
+  }
+
+  return targets
+}
+
+/**
+ * Renders a GFM Markdown summary table for PR verification comments / `$GITHUB_STEP_SUMMARY`.
+ * @param {{ ok: boolean, total: number, passed: number, failed: number, rows: object[] }} report
+ * @returns {string}
+ */
+export function renderVerifyMarkdownSummary (report) {
+  const lines = [
+    `## Target Readiness & Determinism Audit (${report.passed}/${report.total} passed)`,
+    '',
+    '| Verdict | Target ID | Format | HTTP | Chars (Min) | SHA-256 | Detail |',
+    '| --- | --- | --- | --- | --- | --- | --- |'
+  ]
+
+  for (const row of report.rows) {
+    const verdict = row.ok ? 'PASS' : 'FAIL'
+    const shaShort = row.sha1 ? `\`${row.sha1.slice(0, 12)}\`` : '—'
+    lines.push(
+      `| **${verdict}** | \`${row.id}\` | \`${row.format}\` | ${row.status1}/${row.status2} | ${row.chars1} (${row.minExpectedChars}) | ${shaShort} | ${row.detail} |`
+    )
+  }
+
+  lines.push('')
+  return lines.join('\n')
+}
+
+/**
+ * Audits configured targets twice separated by `intervalMs` to verify
  * HTTP 200 status, minimum normalized length, and deterministic SHA-256 stability.
  * @param {object} [options]
  */
 export async function verifyTargets (options = {}) {
-  const targets = options.targets || await loadTargets(options.targetsDir)
+  let targets
+  if (options.targets) {
+    targets = options.targets
+  } else if (Array.isArray(options.onlyFiles) && options.onlyFiles.length > 0) {
+    targets = await loadTargetsFromSpecificFiles(options.onlyFiles)
+  } else {
+    targets = await loadTargets(options.targetsDir)
+  }
+
+  if (Array.isArray(options.onlyIds) && options.onlyIds.length > 0) {
+    const allowed = new Set(options.onlyIds)
+    targets = targets.filter((t) => allowed.has(t.id))
+  }
+
   const sleepImpl = options.sleepImpl || defaultSleep
   const intervalMs = options.intervalMs ?? 1000
 
@@ -47,6 +139,7 @@ export async function verifyTargets (options = {}) {
 
     rows.push({
       id: target.id,
+      format: r1?.format || target.format || 'html',
       status1: r1?.status ?? 0,
       status2: r2?.status ?? 0,
       chars1: r1?.markdown?.length ?? 0,
@@ -75,9 +168,17 @@ export async function verifyTargets (options = {}) {
  * @param {object} [options]
  */
 export async function runVerifyCli (options = {}) {
-  const log = options.log || console.log
-  const errorLog = options.errorLog || console.error
-  const report = await verifyTargets(options)
+  const parsedArgs = parseVerifyArgs(options.argv ?? process.argv.slice(2))
+  const mergedOptions = {
+    onlyIds: options.onlyIds ?? parsedArgs.onlyIds,
+    onlyFiles: options.onlyFiles ?? parsedArgs.onlyFiles,
+    summaryFile: options.summaryFile ?? parsedArgs.summaryFile,
+    ...options
+  }
+
+  const log = mergedOptions.log || console.log
+  const errorLog = mergedOptions.errorLog || console.error
+  const report = await verifyTargets(mergedOptions)
 
   for (const row of report.rows) {
     const badge = row.ok ? 'PASS' : 'FAIL'
@@ -101,11 +202,16 @@ export async function runVerifyCli (options = {}) {
   }
 
   log(`Summary: ${report.passed}/${report.total} passed, ${report.failed} failed.`)
-  if (!report.ok && options.setExitCode !== false) {
+
+  if (mergedOptions.summaryFile) {
+    await writeFile(mergedOptions.summaryFile, renderVerifyMarkdownSummary(report), 'utf8')
+  }
+
+  if (!report.ok && mergedOptions.setExitCode !== false) {
     process.exitCode = 1
   }
   return report
 }
 
-/* c8 ignore next */
+/* node:coverage ignore next */
 if (import.meta.main) await runVerifyCli()
