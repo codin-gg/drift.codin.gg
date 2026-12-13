@@ -5,6 +5,8 @@ import { MAX_EVENTS, fetchPreviousSnapshot, hydrateState } from './state.js'
 import { fetchAllTargets } from './fetcher.js'
 import { computeDiff } from './diff.js'
 import { classifyDiff } from './classify.js'
+import { analyzeImpact } from './impact.js'
+import { GENESIS_EVENT_HASH, archiveToWayback, computeEventHash } from './archiver.js'
 import { buildDist } from './build.js'
 
 /**
@@ -27,6 +29,7 @@ function toSummary (event) {
     eventId: event.eventId,
     targetId: event.targetId,
     vendor: event.vendor,
+    group: event.group ?? 'general',
     title: event.title,
     category: event.category,
     sourceUrl: event.sourceUrl,
@@ -34,12 +37,42 @@ function toSummary (event) {
     previousSha256: event.previousSha256,
     currentSha256: event.currentSha256,
     stats: event.stats,
-    riskTags: event.riskTags
+    riskTags: event.riskTags,
+    severity: event.severity ?? 'medium',
+    deltas: event.deltas ?? [],
+    prevEventSha256: event.prevEventSha256 ?? GENESIS_EVENT_HASH,
+    eventSha256: event.eventSha256 ?? null,
+    waybackUrl: event.waybackUrl ?? null
   }
 }
 
+function compactMonthlyArchives (overflowEvents, existingArchives) {
+  const shards = {}
+  for (const [month, list] of Object.entries(existingArchives?.shards || {})) {
+    shards[month] = Array.isArray(list) ? [...list] : []
+  }
+
+  for (const item of overflowEvents) {
+    const month = typeof item.detectedAt === 'string' && /^\d{4}-\d{2}/.test(item.detectedAt)
+      ? item.detectedAt.slice(0, 7)
+      : 'unknown'
+    if (!/^\d{4}-\d{2}$/.test(month)) continue
+    if (!shards[month]) shards[month] = []
+    if (!shards[month].some((existing) => existing.eventId === item.eventId)) {
+      shards[month].push(item)
+    }
+  }
+
+  for (const month of Object.keys(shards)) {
+    shards[month].sort((a, b) => String(b.detectedAt).localeCompare(String(a.detectedAt)))
+  }
+
+  const months = Object.keys(shards).sort().reverse()
+  return { months, shards }
+}
+
 /**
- * Executes the stateless monitor, diff, risk-classification, and build pipeline.
+ * Executes the stateless monitor, diff, risk/impact classification, provenance, and build pipeline.
  * @param {object} [options]
  */
 export async function runPipeline (options = {}) {
@@ -59,12 +92,19 @@ export async function runPipeline (options = {}) {
     concurrency: options.concurrency,
     hostSpacingMs: options.hostSpacingMs,
     timeoutMs: options.timeoutMs,
-    retryBackoffMs: options.retryBackoffMs
+    retryBackoffMs: options.retryBackoffMs,
+    targetsState: hydrated.targetsState
   })
 
   const fetchSnapshotFn = options.fetchPreviousSnapshotFn || ((id) => fetchPreviousSnapshot(id, {
     baseUrl: options.baseUrl,
     fetchImpl: options.stateFetchImpl || options.fetchImpl
+  }))
+
+  const waybackFn = options.waybackFn || ((url, wbOpts) => archiveToWayback(url, {
+    fetchImpl: options.fetchImpl,
+    enabled: options.enableWayback ?? false,
+    ...wbOpts
   }))
 
   const nextTargetsState = {}
@@ -73,6 +113,7 @@ export async function runPipeline (options = {}) {
   const existingChanges = Array.isArray(hydrated.changes) ? [...hydrated.changes] : []
   const newEvents = []
 
+  let chainHeadHash = existingChanges[0]?.eventSha256 || GENESIS_EVENT_HASH
   let baselineAdded = false
   let driftDetected = false
 
@@ -81,8 +122,13 @@ export async function runPipeline (options = {}) {
     const fetchResult = fetchResults[i]
     const prevState = hydrated.targetsState?.[target.id]
 
-    // Case A — Upstream Degraded: preserve live snapshot & SHA-256 unchanged, zero false diff.
+    // Case A — Upstream Degraded: preserve live snapshot & SHA-256 unchanged, record diagnostic telemetry.
     if (!fetchResult || !fetchResult.ok) {
+      const status = fetchResult?.status ?? 0
+      const detail = fetchResult?.detail || fetchResult?.reason || 'FETCH_DEGRADED'
+      const consecutiveFailures = (prevState?.consecutiveFailures ?? 0) + 1
+      const degradedSince = prevState?.degradedSince || now
+
       if (prevState && prevState.sha256) {
         if (typeof snapshotsById[target.id] !== 'string') {
           const prevMd = await fetchSnapshotFn(target.id)
@@ -95,7 +141,14 @@ export async function runPipeline (options = {}) {
           firstSeenAt: prevState.firstSeenAt ?? now,
           lastCheckedAt: now,
           lastChangedAt: prevState.lastChangedAt ?? null,
-          health: 'degraded'
+          health: 'degraded',
+          lastHttpStatus: status,
+          degradedReason: detail,
+          degradedSince,
+          consecutiveFailures,
+          etag: prevState.etag ?? null,
+          lastModified: prevState.lastModified ?? null,
+          resolvedUrl: prevState.resolvedUrl ?? target.url
         }
       } else {
         nextTargetsState[target.id] = {
@@ -103,8 +156,40 @@ export async function runPipeline (options = {}) {
           firstSeenAt: null,
           lastCheckedAt: now,
           lastChangedAt: null,
-          health: 'degraded'
+          health: 'degraded',
+          lastHttpStatus: status,
+          degradedReason: detail,
+          degradedSince,
+          consecutiveFailures,
+          etag: null,
+          lastModified: null,
+          resolvedUrl: fetchResult?.resolvedUrl ?? target.url
         }
+      }
+      continue
+    }
+
+    // Case C.1 — Conditional HTTP 304 Not Modified: carry forward verified baseline snapshot & hash.
+    if (fetchResult.notModified && prevState?.sha256) {
+      if (typeof snapshotsById[target.id] !== 'string') {
+        const prevMd = await fetchSnapshotFn(target.id)
+        if (typeof prevMd === 'string') {
+          snapshotsById[target.id] = prevMd
+        }
+      }
+      nextTargetsState[target.id] = {
+        sha256: prevState.sha256,
+        firstSeenAt: prevState.firstSeenAt ?? now,
+        lastCheckedAt: now,
+        lastChangedAt: prevState.lastChangedAt ?? null,
+        health: 'ok',
+        lastHttpStatus: 304,
+        degradedReason: null,
+        degradedSince: null,
+        consecutiveFailures: 0,
+        etag: fetchResult.etag ?? prevState.etag ?? null,
+        lastModified: fetchResult.lastModified ?? prevState.lastModified ?? null,
+        resolvedUrl: fetchResult.resolvedUrl ?? prevState.resolvedUrl ?? target.url
       }
       continue
     }
@@ -117,13 +202,20 @@ export async function runPipeline (options = {}) {
         firstSeenAt: now,
         lastCheckedAt: now,
         lastChangedAt: null,
-        health: 'ok'
+        health: 'ok',
+        lastHttpStatus: fetchResult.status ?? 200,
+        degradedReason: null,
+        degradedSince: null,
+        consecutiveFailures: 0,
+        etag: fetchResult.etag ?? null,
+        lastModified: fetchResult.lastModified ?? null,
+        resolvedUrl: fetchResult.resolvedUrl ?? target.url
       }
       baselineAdded = true
       continue
     }
 
-    // Case C — Unchanged SHA-256.
+    // Case C.2 — Unchanged SHA-256 on HTTP 200.
     if (prevState.sha256 === fetchResult.sha256) {
       snapshotsById[target.id] = fetchResult.markdown
       nextTargetsState[target.id] = {
@@ -131,12 +223,19 @@ export async function runPipeline (options = {}) {
         firstSeenAt: prevState.firstSeenAt ?? now,
         lastCheckedAt: now,
         lastChangedAt: prevState.lastChangedAt ?? null,
-        health: 'ok'
+        health: 'ok',
+        lastHttpStatus: fetchResult.status ?? 200,
+        degradedReason: null,
+        degradedSince: null,
+        consecutiveFailures: 0,
+        etag: fetchResult.etag ?? prevState.etag ?? null,
+        lastModified: fetchResult.lastModified ?? prevState.lastModified ?? null,
+        resolvedUrl: fetchResult.resolvedUrl ?? target.url
       }
       continue
     }
 
-    // Case D — Genuine Drift: hydrate previous Markdown, compute Myers diff & risk tags.
+    // Case D — Genuine Drift: hydrate previous Markdown, compute Myers diff, impact deltas & provenance.
     const prevMarkdown = typeof snapshotsById[target.id] === 'string'
       ? snapshotsById[target.id]
       : await fetchSnapshotFn(target.id)
@@ -149,7 +248,14 @@ export async function runPipeline (options = {}) {
         firstSeenAt: prevState.firstSeenAt ?? now,
         lastCheckedAt: now,
         lastChangedAt: prevState.lastChangedAt ?? null,
-        health: 'ok'
+        health: 'ok',
+        lastHttpStatus: fetchResult.status ?? 200,
+        degradedReason: null,
+        degradedSince: null,
+        consecutiveFailures: 0,
+        etag: fetchResult.etag ?? null,
+        lastModified: fetchResult.lastModified ?? null,
+        resolvedUrl: fetchResult.resolvedUrl ?? target.url
       }
       baselineAdded = true
       continue
@@ -157,21 +263,34 @@ export async function runPipeline (options = {}) {
 
     const diff = computeDiff(prevMarkdown, fetchResult.markdown)
     const riskTags = classifyDiff(diff.hunks)
+    const impact = analyzeImpact(diff.hunks, riskTags)
     const eventId = createEventId(now, target.id, fetchResult.sha256)
-    const event = {
+    const sourceUrl = fetchResult.resolvedUrl ?? target.url
+    const waybackUrl = await waybackFn(sourceUrl, { detectedAt: now })
+
+    const prevEventSha256 = chainHeadHash
+    const baseEvent = {
       eventId,
       targetId: target.id,
       vendor: target.vendor,
+      group: target.group,
       title: target.title,
       category: target.category,
-      sourceUrl: target.url,
+      sourceUrl,
       detectedAt: now,
       previousSha256: prevState.sha256,
       currentSha256: fetchResult.sha256,
       stats: diff.stats,
       riskTags,
+      severity: impact.severity,
+      deltas: impact.deltas,
+      prevEventSha256,
+      waybackUrl,
       hunks: diff.hunks
     }
+    const eventSha256 = computeEventHash(baseEvent, prevEventSha256)
+    const event = { ...baseEvent, eventSha256 }
+    chainHeadHash = eventSha256
 
     newEvents.push(event)
     eventsById[eventId] = event
@@ -180,22 +299,25 @@ export async function runPipeline (options = {}) {
       firstSeenAt: prevState.firstSeenAt ?? now,
       lastCheckedAt: now,
       lastChangedAt: now,
-      health: 'ok'
+      health: 'ok',
+      lastHttpStatus: fetchResult.status ?? 200,
+      degradedReason: null,
+      degradedSince: null,
+      consecutiveFailures: 0,
+      etag: fetchResult.etag ?? null,
+      lastModified: fetchResult.lastModified ?? null,
+      resolvedUrl: sourceUrl
     }
     driftDetected = true
   }
 
-  const mergedChanges = [
+  const allSummaries = [
     ...newEvents.map(toSummary),
     ...existingChanges
-  ].slice(0, MAX_EVENTS)
-
-  const activeEventIds = new Set(mergedChanges.map((item) => item.eventId))
-  for (const id of Object.keys(eventsById)) {
-    if (!activeEventIds.has(id)) {
-      delete eventsById[id]
-    }
-  }
+  ]
+  const mergedChanges = allSummaries.slice(0, MAX_EVENTS)
+  const overflowChanges = allSummaries.slice(MAX_EVENTS)
+  const archives = compactMonthlyArchives(overflowChanges, hydrated.archives)
 
   const forceDeploy = Boolean(options.forceDeploy ?? process.env.FORCE_DEPLOY === '1')
   const shouldDeploy = Boolean(hydrated.isColdStart || driftDetected || baselineAdded || forceDeploy)
@@ -216,6 +338,7 @@ export async function runPipeline (options = {}) {
       targetsState: nextTargetsState,
       changes: mergedChanges,
       eventsById,
+      archives,
       snapshotsById,
       updatedAt: now,
       nowInstant,
@@ -233,6 +356,7 @@ export async function runPipeline (options = {}) {
     driftDetected,
     newEvents,
     changes: mergedChanges,
+    archives,
     targetsState: nextTargetsState,
     buildResult
   }
@@ -247,12 +371,14 @@ export async function runPipeline (options = {}) {
 export async function runCli (argv = process.argv.slice(2), env = process.env, deps = {}) {
   const forceBuild = argv.includes('--build')
   const forceDeploy = env.FORCE_DEPLOY === '1'
+  const enableWayback = env.DRIFT_WAYBACK === '1'
   const log = deps.log || console.log
 
   const result = await runPipeline({
     ...deps,
     forceBuild,
     forceDeploy,
+    enableWayback: deps.enableWayback ?? enableWayback,
     githubOutputPath: deps.githubOutputPath ?? env.GITHUB_OUTPUT
   })
 
@@ -263,5 +389,5 @@ export async function runCli (argv = process.argv.slice(2), env = process.env, d
   return result
 }
 
-/* c8 ignore next */
+/* node:coverage ignore next */
 if (import.meta.main) await runCli()

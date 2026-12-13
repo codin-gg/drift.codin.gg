@@ -9,7 +9,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-functions=95 test/*.test.js",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=src/**/*.js --test-coverage-lines=95 --test-coverage-functions=95 test/*.test.js",
     "build": "node src/runner.js --build",
     "verify": "node src/verify.js"
   },
