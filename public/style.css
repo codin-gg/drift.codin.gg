@@ -116,6 +116,13 @@ kbd {
   margin-bottom: 6px;
 }
 
+.brand-logo {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
 .brand-mark {
   font-family: var(--mono);
   font-weight: 700;
