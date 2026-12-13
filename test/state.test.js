@@ -6,11 +6,12 @@ import {
   MAX_EVENTS,
   fetchHistoricalEvents,
   fetchPreviousSnapshot,
+  hydrateArchives,
   hydrateState
 } from '../src/state.js'
 
-describe('stateless live-site state hydrator', () => {
-  it('appends cache-busting query and no-cache headers and hydrates state + events', async () => {
+describe('stateless live-site state and archive hydrator', () => {
+  it('appends cache-busting query and hydrates state, historical events, and monthly archives', async () => {
     const requests = []
     const mockFetch = async (url, init) => {
       requests.push({ url, init })
@@ -35,6 +36,12 @@ describe('stateless live-site state hydrator', () => {
       if (url.includes('/api/v1/events/evt-2.json')) {
         return new Response('Not found', { status: 404 })
       }
+      if (url.includes('/api/v1/archive/index.json')) {
+        return new Response(JSON.stringify({ months: ['2026-11'] }), { status: 200 })
+      }
+      if (url.includes('/api/v1/archive/2026-11.json')) {
+        return new Response(JSON.stringify({ events: [{ eventId: 'evt-old' }] }), { status: 200 })
+      }
       throw new Error(`Unexpected URL ${url}`)
     }
 
@@ -50,6 +57,10 @@ describe('stateless live-site state hydrator', () => {
     assert.equal(state.changes.length, 2)
     assert.deepEqual(state.eventsById['evt-1'], { eventId: 'evt-1', hunks: [] })
     assert.equal(state.eventsById['evt-2'], undefined)
+    assert.deepEqual(state.archives, {
+      months: ['2026-11'],
+      shards: { '2026-11': [{ eventId: 'evt-old' }] }
+    })
 
     assert.ok(requests[0].url.startsWith('https://drift.codin.gg/api/v1/state.json?cb=1700000000000'))
     assert.equal(requests[0].init.headers['Cache-Control'], 'no-cache')
@@ -67,6 +78,7 @@ describe('stateless live-site state hydrator', () => {
       targetsState: {},
       changes: [],
       eventsById: {},
+      archives: { months: [], shards: {} },
       previousSnapshots: {}
     })
   })
@@ -101,7 +113,7 @@ describe('stateless live-site state hydrator', () => {
     assert.equal(serverErrCold.isColdStart, true)
   })
 
-  it('handles missing or degraded changes.json and supports skipping event hydration', async () => {
+  it('handles missing or degraded changes.json and archive index 404s', async () => {
     const res404Changes = await hydrateState({
       allowColdStart: false,
       fetchImpl: async (url) => {
@@ -110,6 +122,7 @@ describe('stateless live-site state hydrator', () => {
       }
     })
     assert.deepEqual(res404Changes.changes, [])
+    assert.deepEqual(res404Changes.archives, { months: [], shards: {} })
 
     await assert.rejects(
       () => hydrateState({
@@ -124,6 +137,7 @@ describe('stateless live-site state hydrator', () => {
 
     const noEvents = await hydrateState({
       hydrateEvents: false,
+      hydrateArchives: false,
       allowColdStart: true,
       fetchImpl: async (url) => {
         if (url.includes('state.json')) return new Response(JSON.stringify({ targets: {} }), { status: 200 })
@@ -131,6 +145,44 @@ describe('stateless live-site state hydrator', () => {
       }
     })
     assert.deepEqual(noEvents.eventsById, {})
+    assert.deepEqual(noEvents.archives, { months: [], shards: {} })
+  })
+
+  it('retries historical event fetches and refuses to silently orphan events when allowColdStart is false', async () => {
+    assert.deepEqual(await fetchHistoricalEvents([]), {})
+
+    let e1Attempts = 0
+    const recovered = await fetchHistoricalEvents(['e1'], {
+      allowColdStart: false,
+      retryBackoffMs: 1,
+      fetchImpl: async () => {
+        e1Attempts += 1
+        if (e1Attempts === 1) return new Response('Bad Gateway', { status: 502 })
+        return new Response(JSON.stringify({ eventId: 'e1' }), { status: 200 })
+      }
+    })
+    assert.equal(e1Attempts, 2)
+    assert.deepEqual(recovered, { e1: { eventId: 'e1' } })
+
+    await assert.rejects(
+      () => fetchHistoricalEvents(['e2'], {
+        allowColdStart: false,
+        retryBackoffMs: 1,
+        sleepImpl: async () => {},
+        fetchImpl: async () => new Response('Service Unavailable', { status: 503 })
+      }),
+      /Failed to hydrate historical event e2/
+    )
+
+    await assert.rejects(
+      () => hydrateArchives({
+        allowColdStart: false,
+        retryBackoffMs: 1,
+        sleepImpl: async () => {},
+        fetchImpl: async () => new Response('Forbidden', { status: 403 })
+      }),
+      /Failed to hydrate archive index/
+    )
   })
 
   it('fetches previous markdown snapshots and tolerates 404 or network failures', async () => {
@@ -152,18 +204,5 @@ describe('stateless live-site state hydrator', () => {
       fetchImpl: async () => { throw new Error('timeout') }
     })
     assert.equal(failed, null)
-  })
-
-  it('fetches historical events cleanly and skips thrown requests', async () => {
-    assert.deepEqual(await fetchHistoricalEvents([]), {})
-
-    const events = await fetchHistoricalEvents(['e1', 'e2'], {
-      concurrency: 2,
-      fetchImpl: async (url) => {
-        if (url.includes('e1.json')) return new Response(JSON.stringify({ eventId: 'e1' }), { status: 200 })
-        throw new Error('network reset')
-      }
-    })
-    assert.deepEqual(events, { e1: { eventId: 'e1' } })
   })
 })

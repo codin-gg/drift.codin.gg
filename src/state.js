@@ -1,6 +1,12 @@
 export const DEFAULT_BASE_URL = 'https://drift.codin.gg'
 export const MAX_EVENTS = 250
 
+const RETRYABLE_HYDRATION_STATUSES = new Set([429, 500, 502, 503, 504])
+
+function defaultSleep (ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 function resolveBaseUrl (options = {}) {
   const raw = options.baseUrl ?? process.env.DRIFT_BASE_URL ?? DEFAULT_BASE_URL
   return String(raw).replace(/\/+$/, '')
@@ -17,6 +23,7 @@ function coldStartState () {
     targetsState: {},
     changes: [],
     eventsById: {},
+    archives: { months: [], shards: {} },
     previousSnapshots: {}
   }
 }
@@ -57,10 +64,50 @@ export async function fetchPreviousSnapshot (targetId, options = {}) {
   }
 }
 
+async function fetchJsonWithRetry (url, options = {}) {
+  const fetchImpl = options.fetchImpl || globalThis.fetch
+  const sleepImpl = options.sleepImpl || defaultSleep
+  const timeoutMs = options.timeoutMs ?? 15000
+  const retryBackoffMs = options.retryBackoffMs ?? 300
+
+  let lastError = null
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) {
+      await sleepImpl(retryBackoffMs)
+    }
+
+    let res
+    try {
+      res = await fetchImpl(url, requestInit(timeoutMs))
+    } catch (err) {
+      lastError = err
+      continue
+    }
+
+    if (res.status === 404) {
+      return { status: 404, data: null }
+    }
+
+    if (RETRYABLE_HYDRATION_STATUSES.has(res.status)) {
+      lastError = new Error(`HTTP ${res.status}`)
+      continue
+    }
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`)
+    }
+
+    return { status: 200, data: await res.json() }
+  }
+
+  throw lastError || new Error('Hydration request failed')
+}
+
 /**
  * Fetches immutable historical event JSON payloads from the live site (up to MAX_EVENTS).
+ * Retries transient 5xx/network hiccups and throws (unless allowColdStart) so active events are never silently orphaned.
  * @param {string[]} eventIds
- * @param {{ baseUrl?: string, fetchImpl?: typeof fetch, nowMs?: number, timeoutMs?: number, concurrency?: number }} [options]
+ * @param {{ baseUrl?: string, fetchImpl?: typeof fetch, sleepImpl?: (ms: number) => Promise<void>, retryBackoffMs?: number, allowColdStart?: boolean, nowMs?: number, timeoutMs?: number, concurrency?: number }} [options]
  * @returns {Promise<Record<string, object>>}
  */
 export async function fetchHistoricalEvents (eventIds, options = {}) {
@@ -69,10 +116,9 @@ export async function fetchHistoricalEvents (eventIds, options = {}) {
   }
 
   const baseUrl = resolveBaseUrl(options)
-  const fetchImpl = options.fetchImpl || globalThis.fetch
   const nowMs = options.nowMs ?? Date.now()
-  const timeoutMs = options.timeoutMs ?? 15000
   const concurrency = Math.max(1, options.concurrency ?? 8)
+  const allowColdStart = options.allowColdStart ?? process.env.ALLOW_COLD_START === '1'
   const ids = eventIds.slice(0, MAX_EVENTS)
   const eventsById = {}
 
@@ -86,12 +132,14 @@ export async function fetchHistoricalEvents (eventIds, options = {}) {
       const eventId = ids[idx]
       const url = buildCacheBustedUrl(baseUrl, `/api/v1/events/${encodeURIComponent(eventId)}.json`, nowMs)
       try {
-        const res = await fetchImpl(url, requestInit(timeoutMs))
-        if (res.ok) {
-          eventsById[eventId] = await res.json()
+        const result = await fetchJsonWithRetry(url, options)
+        if (result.status === 200 && result.data) {
+          eventsById[eventId] = result.data
         }
-      } catch {
-        // Skip unreachable historical event gracefully without aborting hydration.
+      } catch (err) {
+        if (!allowColdStart) {
+          throw new Error(`Failed to hydrate historical event ${eventId} from ${url}: ${err.message}`)
+        }
       }
     }
   }
@@ -101,9 +149,57 @@ export async function fetchHistoricalEvents (eventIds, options = {}) {
 }
 
 /**
- * Hydrates live state.json, changes.json, and historical events from drift.codin.gg.
- * Gracefully enters cold-start mode on 404 or when ALLOW_COLD_START=1.
- * @param {{ baseUrl?: string, fetchImpl?: typeof fetch, nowMs?: number, timeoutMs?: number, allowColdStart?: boolean, hydrateEvents?: boolean }} [options]
+ * Hydrates monthly compacted archive shards (`/api/v1/archive/index.json` + `/api/v1/archive/<YYYY>-<MM>.json`).
+ * @param {{ baseUrl?: string, fetchImpl?: typeof fetch, sleepImpl?: (ms: number) => Promise<void>, retryBackoffMs?: number, allowColdStart?: boolean, nowMs?: number, timeoutMs?: number }} [options]
+ * @returns {Promise<{ months: string[], shards: Record<string, object[]> }>}
+ */
+export async function hydrateArchives (options = {}) {
+  const baseUrl = resolveBaseUrl(options)
+  const nowMs = options.nowMs ?? Date.now()
+  const allowColdStart = options.allowColdStart ?? process.env.ALLOW_COLD_START === '1'
+  const indexUrl = buildCacheBustedUrl(baseUrl, '/api/v1/archive/index.json', nowMs)
+
+  let indexRes
+  try {
+    indexRes = await fetchJsonWithRetry(indexUrl, options)
+  } catch (err) {
+    if (allowColdStart) return { months: [], shards: {} }
+    throw new Error(`Failed to hydrate archive index from ${indexUrl}: ${err.message}`)
+  }
+
+  if (indexRes.status === 404 || !Array.isArray(indexRes.data?.months)) {
+    return { months: [], shards: {} }
+  }
+
+  const months = indexRes.data.months.filter((m) => /^\d{4}-\d{2}$/.test(m))
+  const shards = {}
+
+  for (const month of months) {
+    const shardUrl = buildCacheBustedUrl(baseUrl, `/api/v1/archive/${month}.json`, nowMs)
+    try {
+      const shardRes = await fetchJsonWithRetry(shardUrl, options)
+      if (shardRes.status === 200) {
+        const entries = Array.isArray(shardRes.data)
+          ? shardRes.data
+          : Array.isArray(shardRes.data?.events)
+            ? shardRes.data.events
+            : []
+        shards[month] = entries
+      }
+    } catch (err) {
+      if (!allowColdStart) {
+        throw new Error(`Failed to hydrate archive shard ${month} from ${shardUrl}: ${err.message}`)
+      }
+    }
+  }
+
+  return { months, shards }
+}
+
+/**
+ * Hydrates live state.json, changes.json, historical events, and archive shards from drift.codin.gg.
+ * Enters cold-start mode automatically on HTTP 404 (first deploy) or when ALLOW_COLD_START=1.
+ * @param {object} [options]
  */
 export async function hydrateState (options = {}) {
   const baseUrl = resolveBaseUrl(options)
@@ -164,18 +260,32 @@ export async function hydrateState (options = {}) {
   if (options.hydrateEvents !== false && changes.length > 0) {
     const eventIds = changes.map((entry) => entry.eventId).filter(Boolean)
     eventsById = await fetchHistoricalEvents(eventIds, {
+      ...options,
       baseUrl,
       fetchImpl,
       nowMs,
-      timeoutMs
+      timeoutMs,
+      allowColdStart
     })
   }
+
+  const archives = options.hydrateArchives === false
+    ? { months: [], shards: {} }
+    : await hydrateArchives({
+      ...options,
+      baseUrl,
+      fetchImpl,
+      nowMs,
+      timeoutMs,
+      allowColdStart
+    })
 
   return {
     isColdStart: false,
     targetsState,
     changes,
     eventsById,
+    archives,
     previousSnapshots: {}
   }
 }
