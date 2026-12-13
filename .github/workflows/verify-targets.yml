@@ -1,0 +1,41 @@
+name: Verify Modified Target Manifests
+
+on:
+  pull_request:
+    paths:
+      - 'targets/**/*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-targets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js v26
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install devDependencies
+        run: npm ci
+
+      - name: Audit modified target manifests for HTTP 200 and SHA-256 determinism
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" -- 'targets/*.json' | paste -sd, -)
+            if [ -z "$CHANGED_FILES" ]; then
+              echo "No modified target JSON files to verify."
+              exit 0
+            fi
+            node src/verify.js --files="$CHANGED_FILES" --summary-file="$GITHUB_STEP_SUMMARY"
+          else
+            node src/verify.js --summary-file="$GITHUB_STEP_SUMMARY"
+          fi
