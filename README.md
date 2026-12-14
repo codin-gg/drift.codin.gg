@@ -7,15 +7,12 @@
 
 [**Live Timeline & Directory**](https://drift.codin.gg) · [**Atom Feed (`/feed.xml`)**](https://drift.codin.gg/feed.xml) · [**JSON Feed (`/feed.json`)**](https://drift.codin.gg/feed.json) · [**OPML Bundle (`/feeds/drift.opml`)**](https://drift.codin.gg/feeds/drift.opml)
 
----
-
 Cloud platforms, AI labs, and payment processors rarely send a press release when they halve a free-tier quota, flip customer data training from opt-in to opt-out, add a new subprocessor, or slip a class-action waiver into their Terms of Service. They edit the web page in place.
 
 **`drift.codin.gg`** polls 50 high-impact legal, AI-policy, and pricing documents across 26 developer platforms every 6 hours, normalizes them into **one sentence per line**, computes word-level Myers `O(ND)` diffs when a SHA-256 baseline mutates, extracts the actual numeric or policy shift (`100,000 -> 25,000 requests (-75%)`), and publishes static feeds and diffs on GitHub Pages.
 
-Zero database. Zero runtime npm dependencies. Zero automated bot commits polluting Git history.
+**Zero database. Zero runtime npm dependencies. Zero automated bot commits polluting Git history.**
 
----
 
 ## Why isn't the Git history full of `[bot] updated snapshot` commits?
 
@@ -30,7 +27,6 @@ Most "Git-scraping" monitors commit snapshots back into the repository every few
 
 The entire engine runs on vanilla **Node.js 26** built-ins (`fetch`, `Temporal`, `node:crypto`, `node:test`). `package.json` has no `"dependencies"` block at all—only `eslint` and `neostandard` for linting.
 
----
 
 ## Subscribing & Embedding
 
@@ -56,7 +52,6 @@ All underlying data is plain static JSON and Markdown:
 - `/api/v1/events/<eventId>.json` — immutable Myers line + word-token diff, numeric deltas, Merkle hash, and Wayback link
 - `/snapshots/<targetId>.md` — latest canonical sentence-per-line baseline
 
----
 
 ## Adding a Service (1-File Pull Request)
 
@@ -112,7 +107,6 @@ This fetches your target **twice** separated by 1 second, normalizes both respon
 
 When you open a PR touching `targets/*.json`, GitHub Actions automatically runs `verify.js` against your modified targets and posts the pass/fail determinism table right on the PR summary. Once merged, the next pipeline run silently establishes the new target's baseline without flooding `/feed.xml` with synthetic creation diffs.
 
----
 
 ## Running Locally
 
@@ -126,7 +120,6 @@ npm run verify   # Audit all 50 live targets for HTTP 200 & SHA-256 stability
 npm run build    # Hydrate against live drift.codin.gg and compile dist/
 ```
 
----
 
 ## License
 
